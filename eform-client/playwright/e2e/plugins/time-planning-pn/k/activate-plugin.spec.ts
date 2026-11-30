@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { LoginPage } from '../../../Page objects/Login.page';
 import { PluginPage } from '../../../Page objects/Plugin.page';
+import { waitForTimePlanningPluginReady } from '../../../../helpers/plugin-ready';
 
 test.describe('Enable Backend Config plugin', () => {
   test.beforeEach(async ({ page }) => {
@@ -10,7 +11,7 @@ test.describe('Enable Backend Config plugin', () => {
   });
 
   test('should enabled Time registration plugin', async ({ page }) => {
-    test.setTimeout(180000);
+    test.setTimeout(240000);
     const pluginName = 'Microting Time Planning Plugin';
 
     // Open action menu for the plugin
@@ -27,7 +28,8 @@ test.describe('Enable Backend Config plugin', () => {
     // Confirm activation in the modal if present
     if (await page.locator('#pluginOKBtn').count() > 0) {
       await page.locator('#pluginOKBtn').click();
-      await page.waitForTimeout(100000); // Wait for plugin activation
+      // Host restarts and migrates the plugin; wait until its API answers.
+      await waitForTimePlanningPluginReady(page);
     }
 
     await page.goto('http://localhost:4200');

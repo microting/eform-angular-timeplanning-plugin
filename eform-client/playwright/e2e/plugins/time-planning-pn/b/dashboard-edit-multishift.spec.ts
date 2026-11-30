@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { LoginPage } from '../../../Page objects/Login.page';
+import { pickTime } from '../../../../helpers/timepicker';
 
 /**
  * Regression guard for the multi-shift (3-5) save + render pipeline.
@@ -24,44 +25,6 @@ async function waitForSpinner(page: Page) {
   }
 }
 
-async function pickTime(page: Page, timeStr: string) {
-  // Position-based clock-face clicks (same approach as time-planning-settings.spec.ts).
-  // Works uniformly for h=0 (break times), unlike rotateZ-selector strategies.
-  const [hourStr, minuteStr] = timeStr.split(':');
-  const h = parseInt(hourStr, 10);
-  const m = parseInt(minuteStr, 10);
-
-  const cx = 145, cy = 145;
-
-  const hourFace = page.locator('.clock-face');
-  await hourFace.first().waitFor({ state: 'visible', timeout: 5000 });
-  const hourAngle = (h % 12) * 30;
-  const hourR = (h === 0 || h > 12) ? 60 : 100;
-  const hourRad = hourAngle * Math.PI / 180;
-  await hourFace.first().click({
-    position: {
-      x: Math.round(cx + hourR * Math.sin(hourRad)),
-      y: Math.round(cy - hourR * Math.cos(hourRad)) + (Math.abs(Math.cos(hourRad)) < 0.01 ? 1 : 0),
-    },
-  });
-
-  await page.waitForTimeout(500);
-  const minuteFace = page.locator('.clock-face');
-  await minuteFace.first().waitFor({ state: 'visible', timeout: 5000 });
-  const minuteAngle = m * 6;
-  const minuteR = 100;
-  const minuteRad = minuteAngle * Math.PI / 180;
-  await minuteFace.first().click({
-    position: {
-      x: Math.round(cx + minuteR * Math.sin(minuteRad)),
-      y: Math.round(cy - minuteR * Math.cos(minuteRad)) + (Math.abs(Math.cos(minuteRad)) < 0.01 ? 1 : 0),
-    },
-  });
-
-  await page.waitForTimeout(500);
-  await page.locator('.timepicker-button span').filter({ hasText: 'Ok' }).click();
-}
-
 async function setShift(page: Page, shiftId: 1|2|3|4|5, start: string, end: string, breakStr: string) {
   await page.locator(`[data-testid="plannedStartOfShift${shiftId}"]`).click();
   await pickTime(page, start);
@@ -76,8 +39,7 @@ async function setShift(page: Page, shiftId: 1|2|3|4|5, start: string, end: stri
   await expect(page.locator(`[data-testid="plannedBreakOfShift${shiftId}"]`)).toHaveValue(breakStr);
 }
 
-// Times chosen to avoid hour==0 (the Material timepicker's "12" selector
-// sits at a non-rotateZ position that breaks the degree-math helper above).
+// All shifts sit in distinct, ascending one-hour slots.
 const allFiveShifts = [
   { id: 1 as const, start: '01:00', end: '02:00', break: '00:05' },
   { id: 2 as const, start: '03:00', end: '04:00', break: '00:10' },

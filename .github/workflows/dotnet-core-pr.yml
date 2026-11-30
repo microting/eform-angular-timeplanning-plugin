@@ -131,6 +131,11 @@ jobs:
       run: corepack enable
     - name: yarn install
       run: cd eform-angular-frontend/eform-client && yarn install
+    # The runner image ships a packages.microsoft.com apt source that
+    # intermittently answers 403, failing the apt-get update inside
+    # --with-deps. Chromium's deps do not come from it, so drop it first.
+    - name: Remove Microsoft apt sources
+      run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
     - name: Install Playwright browsers
       run: cd eform-angular-frontend/eform-client && npx playwright install --with-deps chromium
     - name: Create errorShots directory

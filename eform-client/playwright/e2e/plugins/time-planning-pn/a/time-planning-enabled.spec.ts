@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { LoginPage } from '../../../Page objects/Login.page';
 import { PluginPage } from '../../../Page objects/Plugin.page';
+import { waitForTimePlanningPluginReady } from '../../../../helpers/plugin-ready';
 
 test.describe('Enable Time Planning plugin', () => {
   test.describe.configure({ timeout: 240000 });
@@ -12,7 +13,6 @@ test.describe('Enable Time Planning plugin', () => {
   });
 
   test('should enable Time registration plugin', async ({ page }) => {
-    test.setTimeout(180000);
     const pluginName = 'Microting Time Planning Plugin';
 
     await page.locator('.mat-mdc-row').filter({ hasText: pluginName }).first()
@@ -26,7 +26,8 @@ test.describe('Enable Time Planning plugin', () => {
 
     if (await page.locator('#pluginOKBtn').count() > 0) {
       await page.locator('#pluginOKBtn').click();
-      await page.waitForTimeout(100000);
+      // Host restarts and migrates the plugin; wait until its API answers.
+      await waitForTimePlanningPluginReady(page);
     }
 
     await page.goto('http://localhost:4200');
