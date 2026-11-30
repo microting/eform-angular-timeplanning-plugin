@@ -1,51 +1,11 @@
 import { test, expect, Page } from '@playwright/test';
 import { LoginPage } from '../../../Page objects/Login.page';
 import { PluginPage } from '../../../Page objects/Plugin.page';
+import { pickTime } from '../../../../helpers/timepicker';
 
 async function clickTimepickerValue(page: Page, inputId: string, timeStr: string): Promise<void> {
-  const [hourStr, minuteStr] = timeStr.split(':');
   await page.locator(`#${inputId}`).click();
-
-  // Clock face is 290x290px, center at (145, 145)
-  const cx = 145;
-  const cy = 145;
-
-  // Wait for hour clock face
-  const hourClockFace = page.locator('.clock-face');
-  await hourClockFace.waitFor({ state: 'visible', timeout: 5000 });
-
-  // Click hour using position relative to clock face element
-  const hourNum = parseInt(hourStr);
-  const hourAngle = (hourNum % 12) * 30;
-  const isInner = hourNum === 0 || hourNum > 12;
-  const hourR = isInner ? 60 : 100;
-  const hourRad = hourAngle * Math.PI / 180;
-  await hourClockFace.click({
-    position: {
-      x: Math.round(cx + hourR * Math.sin(hourRad)),
-      y: Math.round(cy - hourR * Math.cos(hourRad)) + (Math.abs(Math.cos(hourRad)) < 0.01 ? 1 : 0)
-    }
-  });
-
-  // Wait for minute face to render
-  await page.waitForTimeout(500);
-  const minuteClockFace = page.locator('.clock-face');
-  await minuteClockFace.waitFor({ state: 'visible', timeout: 5000 });
-
-  // Click minute
-  const minuteNum = parseInt(minuteStr);
-  const minuteAngle = minuteNum * 6;
-  const minuteR = 100;
-  const minuteRad = minuteAngle * Math.PI / 180;
-  await minuteClockFace.click({
-    position: {
-      x: Math.round(cx + minuteR * Math.sin(minuteRad)),
-      y: Math.round(cy - minuteR * Math.cos(minuteRad)) + (Math.abs(Math.cos(minuteRad)) < 0.01 ? 1 : 0)
-    }
-  });
-
-  await page.waitForTimeout(500);
-  await page.locator('.timepicker-button span').filter({ hasText: 'Ok' }).click();
+  await pickTime(page, timeStr);
 }
 
 test.describe('Enable Backend Config plugin', () => {

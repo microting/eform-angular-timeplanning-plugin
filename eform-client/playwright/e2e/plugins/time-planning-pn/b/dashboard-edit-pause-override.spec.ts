@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { LoginPage } from '../../../Page objects/Login.page';
+import { setTimepickerValue } from '../../../../helpers/timepicker';
 
 /**
  * b shard (flag-off, 5-minute grid): P0 round-trip for the admin pause override
@@ -38,50 +39,6 @@ async function waitForSpinner(page: Page) {
   if (await page.locator('.overlay-spinner').count() > 0) {
     await page.locator('.overlay-spinner').waitFor({ state: 'hidden', timeout: 30000 });
   }
-}
-
-// Position-based clock-face picker driver. The brittle
-// `[style="transform: rotateZ(...deg) translateX(-50%);"] > span` selector is
-// overlapped and times out; the repo standard (and the passing l1m flag-on
-// counterpart) computes the hand angle and clicks `.clock-face` at the
-// resulting coordinate. This drives the same way for both the start/stop time
-// pickers and the pause picker. Math mirrors
-// l1m/dashboard-edit-pause-override.spec.ts.
-async function pickFiveMinute(page: Page, testid: string, timeStr: string) {
-  await page.locator(`[data-testid="${testid}"]`).click();
-  const [hourStr, minuteStr] = timeStr.split(':');
-  const h = parseInt(hourStr, 10);
-  const m = parseInt(minuteStr, 10);
-  const cx = 145, cy = 145;
-
-  const hourFace = page.locator('.clock-face');
-  await hourFace.first().waitFor({ state: 'visible', timeout: 5000 });
-  const hourAngle = (h % 12) * 30;
-  const hourR = (h === 0 || h > 12) ? 60 : 100;
-  const hourRad = hourAngle * Math.PI / 180;
-  await hourFace.first().click({
-    position: {
-      x: Math.round(cx + hourR * Math.sin(hourRad)),
-      y: Math.round(cy - hourR * Math.cos(hourRad)) + (Math.abs(Math.cos(hourRad)) < 0.01 ? 1 : 0),
-    },
-  });
-
-  await page.waitForTimeout(500);
-  const minuteFace = page.locator('.clock-face');
-  await minuteFace.first().waitFor({ state: 'visible', timeout: 5000 });
-  const minuteAngle = m * 6;
-  const minuteR = 100;
-  const minuteRad = minuteAngle * Math.PI / 180;
-  await minuteFace.first().click({
-    position: {
-      x: Math.round(cx + minuteR * Math.sin(minuteRad)),
-      y: Math.round(cy - minuteR * Math.cos(minuteRad)) + (Math.abs(Math.cos(minuteRad)) < 0.01 ? 1 : 0),
-    },
-  });
-  await page.waitForTimeout(500);
-  await page.locator('.timepicker-button span').filter({ hasText: 'Ok' }).click();
-  await page.locator('.cdk-overlay-backdrop').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
-  await page.waitForTimeout(500);
 }
 
 async function openCell(page: Page, cellId: string) {
@@ -124,11 +81,11 @@ test.describe('Dashboard pause-override round-trip (b, flag-off)', () => {
     await openCell(page, cellId);
 
     // Known shift-1 actual: 08:00 - 16:00 with a 00:30 pause.
-    await pickFiveMinute(page, 'start1StartedAt', '08:00');
+    await setTimepickerValue(page, 'start1StartedAt', '08:00');
     await expect(page.locator('[data-testid="start1StartedAt"]')).toHaveValue('08:00');
-    await pickFiveMinute(page, 'stop1StoppedAt', '16:00');
+    await setTimepickerValue(page, 'stop1StoppedAt', '16:00');
     await expect(page.locator('[data-testid="stop1StoppedAt"]')).toHaveValue('16:00');
-    await pickFiveMinute(page, 'pause1Id', '00:30');
+    await setTimepickerValue(page, 'pause1Id', '00:30');
     await expect(page.locator('[data-testid="pause1Id"]')).toHaveValue('00:30');
 
     // Netto before save: 8h span - 0.5h pause = 7.50.
