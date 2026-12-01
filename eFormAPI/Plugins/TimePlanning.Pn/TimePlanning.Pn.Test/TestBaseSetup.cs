@@ -21,52 +21,66 @@ namespace TimePlanning.Pn.Test;
 
 public abstract class TestBaseSetup
 {
+    private const string PluginDbName = "420_eform-angular-items-planning-plugin";
+    private const string SdkDbName = "420_SDK";
+
+    // Throwaway database: the data dir lives in RAM and durability is traded
+    // for speed (no fsync per commit, no doublewrite buffer, no binlog). A
+    // container crash loses everything, which is what a test container wants.
     private readonly MariaDbContainer _mariadbTestcontainer = new MariaDbBuilder()
         .WithImage("mariadb:11")
         .WithDatabase(
             "myDb").WithUsername("bla").WithPassword("secretpassword")
         .WithEnvironment("MYSQL_ROOT_PASSWORD", "Qq1234567$")
-        .WithCommand("--max_allowed_packet", "32505856")
+        .WithTmpfsMount("/var/lib/mysql")
+        .WithCommand(
+            "--max_allowed_packet", "32505856",
+            "--innodb_flush_log_at_trx_commit=0",
+            "--innodb_doublewrite=0",
+            "--skip-log-bin")
         .Build();
 
     protected TimePlanningPnDbContext? TimePlanningPnDbContext;
     protected MicrotingDbContext? MicrotingDbContext;
 
-    private TimePlanningPnDbContext GetTimePlanningPnDbContext(string connectionStr)
+    // Every container runs the same image, so the server version is detected
+    // once per test run instead of opening a connection per context build.
+    private static ServerVersion? _serverVersion;
+
+    private ServerVersion GetServerVersion() =>
+        _serverVersion ??= new MariaDbServerVersion(ServerVersion.AutoDetect(_mariadbTestcontainer.GetConnectionString()));
+
+    // Snapshots of the migrated + seeded plugin DB and the migrated SDK DB,
+    // taken once per fixture; null until that DB has been built.
+    private DbTemplate? _pluginTemplate;
+    private DbTemplate? _sdkTemplate;
+
+    // SDK reset is lazy: a test that never calls GetCore() never touches the
+    // SDK DB, so it neither pays for nor needs a restore.
+    private bool _sdkReadyForCurrentTest;
+
+    private string RootConnectionString(string database) => _mariadbTestcontainer.GetConnectionString()
+        .Replace("myDb", database).Replace("bla", "root");
+
+    private void BuildAndSeedTimePlanningPnDb()
     {
-        var optionsBuilder = new DbContextOptionsBuilder<TimePlanningPnDbContext>();
+        using var dbContext = CreateTimePlanningPnDbContext();
 
-        optionsBuilder.UseMySql(
-            PluginConnectionString,
-            new MariaDbServerVersion(
-                ServerVersion.AutoDetect(connectionStr)),
-            mySqlOptionsAction: builder => {
-                builder.EnableRetryOnFailure();
-            });
-
-        optionsBuilder.AddInterceptors(ReconciledDayLockInterceptor.Instance);
-
-        var backendConfigurationPnDbContext = new TimePlanningPnDbContext(optionsBuilder.Options);
-
-        // Drop and recreate the database fresh for each test to avoid state pollution
-        backendConfigurationPnDbContext.Database.EnsureDeleted();
+        dbContext.Database.EnsureDeleted();
         // Use only migrations to create the schema - don't use EnsureCreated() or SQL scripts
         // as they conflict with migrations
-        backendConfigurationPnDbContext.Database.Migrate();
-        
-        // Seed configuration data after migrations
-        TimePlanningPluginSeed.SeedData(backendConfigurationPnDbContext);
+        dbContext.Database.Migrate();
 
-        return backendConfigurationPnDbContext;
+        // Seed configuration data after migrations
+        TimePlanningPluginSeed.SeedData(dbContext);
     }
 
-    private MicrotingDbContext GetContext(string connectionStr)
+    private MicrotingDbContext GetContext()
     {
         var dbContextOptionsBuilder = new DbContextOptionsBuilder();
 
-        dbContextOptionsBuilder.UseMySql(connectionStr.Replace("myDb", "420_SDK").Replace("bla", "root")
-            , new MariaDbServerVersion(
-                ServerVersion.AutoDetect(connectionStr)),
+        dbContextOptionsBuilder.UseMySql(RootConnectionString(SdkDbName),
+            GetServerVersion(),
             mySqlOptionsAction: builder => {
                 builder.EnableRetryOnFailure();
             });
@@ -91,12 +105,11 @@ public abstract class TestBaseSetup
     /// </summary>
     protected BaseDbContext GetBaseDbContext()
     {
-        var connectionStr = _mariadbTestcontainer.GetConnectionString();
         var optionsBuilder = new DbContextOptionsBuilder<BaseDbContext>();
 
         optionsBuilder.UseMySql(
-            connectionStr.Replace("myDb", "420_Angular").Replace("bla", "root"),
-            new MariaDbServerVersion(ServerVersion.AutoDetect(connectionStr)),
+            RootConnectionString("420_Angular"),
+            GetServerVersion(),
             mySqlOptionsAction: builder => {
                 builder.EnableRetryOnFailure();
             });
@@ -259,8 +272,13 @@ public abstract class TestBaseSetup
     /// (e.g. through TimePlanningDbContextHelper) rather than through this
     /// fixture's own builders.
     /// </summary>
-    protected string PluginConnectionString => _mariadbTestcontainer.GetConnectionString()
-        .Replace("myDb", "420_eform-angular-items-planning-plugin").Replace("bla", "root");
+    protected string PluginConnectionString => RootConnectionString(PluginDbName);
+
+    /// <summary>
+    /// Root connection string of the SDK database that <see cref="GetCore"/>
+    /// provisions, for tests that inspect it with raw SQL.
+    /// </summary>
+    protected string SdkConnectionString => RootConnectionString(SdkDbName);
 
     /// <summary>
     /// Builds a NEW TimePlanningPnDbContext against the same (already
@@ -271,12 +289,11 @@ public abstract class TestBaseSetup
     /// </summary>
     protected TimePlanningPnDbContext CreateTimePlanningPnDbContext()
     {
-        var connectionStr = _mariadbTestcontainer.GetConnectionString();
         var optionsBuilder = new DbContextOptionsBuilder<TimePlanningPnDbContext>();
 
         optionsBuilder.UseMySql(
             PluginConnectionString,
-            new MariaDbServerVersion(ServerVersion.AutoDetect(connectionStr)),
+            GetServerVersion(),
             mySqlOptionsAction: builder => {
                 builder.EnableRetryOnFailure();
             });
@@ -287,82 +304,85 @@ public abstract class TestBaseSetup
     }
 
     /// <summary>
-    /// Provisions the SDK database (420_SDK) the first time it is needed and
-    /// memoizes the schema/connection for the lifetime of this fixture
-    /// instance — <see cref="MicrotingDbContext.Database.Migrate"/> (~44-48s)
-    /// is the expensive part and only needs to run ONCE per fixture, not once
-    /// per test. This method ONLY provisions; it never resets SDK data, so
-    /// calling <see cref="GetCore"/> more than once within a single test is
-    /// harmless. Per-test data isolation is handled separately, in
-    /// <see cref="Setup"/> (see ResetSdkDbDataAsync below) — resetting here,
-    /// on every call, wiped out data a test had just written via an earlier
-    /// GetCore() call in the same test (Stage 0 review round 2).
+    /// Hands out an SDK <see cref="Core"/> on a database that is fresh for the
+    /// current test. The first time in a fixture the SDK DB is built for real
+    /// (dump + Migrate(), the expensive part) and, once Core has started on it,
+    /// snapshotted into a template schema; after that the first GetCore() of
+    /// each test restores it from the template, so every test sees the fully
+    /// migrated schema with the dump's data. Done here rather than in
+    /// <see cref="Setup"/> so tests that never touch the SDK skip it, and only
+    /// once per test so a second GetCore() call never wipes data the test wrote
+    /// through an earlier one.
     /// </summary>
-    private async Task EnsureSdkDbProvisionedAsync()
+    protected async Task<Core> GetCore()
+    {
+        await EnsureContainerStartedAsync();
+
+        var builtFromScratch = false;
+        if (!_sdkReadyForCurrentTest)
+        {
+            if (_sdkTemplate == null)
+            {
+                // First use in this fixture (or a first use that failed before
+                // the snapshot was taken): build from scratch.
+                if (MicrotingDbContext != null)
+                {
+                    await MicrotingDbContext.DisposeAsync();
+                }
+                var dbContext = GetContext();
+                dbContext.Database.SetCommandTimeout(300);
+                MicrotingDbContext = dbContext;
+                builtFromScratch = true;
+            }
+            else
+            {
+                await _sdkTemplate.RestoreAsync();
+                MicrotingDbContext!.ChangeTracker.Clear();
+            }
+            _sdkReadyForCurrentTest = true;
+        }
+
+        // Core.StartSqlOnly does not migrate, but it does upsert a few
+        // FieldTypes/Settings rows, which is why the snapshot is taken after it.
+        var core = new Core();
+        await core.StartSqlOnly(SdkConnectionString);
+
+        if (builtFromScratch)
+        {
+            _sdkTemplate = await DbTemplate.CreateAsync(SdkConnectionString, SdkDbName);
+        }
+        return core;
+    }
+
+    private async Task EnsureContainerStartedAsync()
     {
         if (_mariadbTestcontainer.State == TestcontainersStates.Undefined)
         {
             await _mariadbTestcontainer.StartAsync();
         }
-
-        if (MicrotingDbContext == null)
-        {
-            var dbContext = GetContext(_mariadbTestcontainer.GetConnectionString());
-            dbContext.Database.SetCommandTimeout(300);
-            MicrotingDbContext = dbContext;
-        }
-    }
-
-    /// <summary>
-    /// Resets SDK *data* to the dump's known-good snapshot (~7s) by
-    /// replaying the SQL dump against the already-migrated schema, WITHOUT
-    /// re-running Migrate() (~44-48s, kept once-per-fixture). Called once per
-    /// test from <see cref="Setup"/> — not from <see cref="GetCore"/> — so a
-    /// test that calls GetCore() more than once doesn't have its own SDK
-    /// writes wiped out mid-test, while every *new* test still starts from
-    /// clean SDK data.
-    /// </summary>
-    private async Task ResetSdkDbDataAsync()
-    {
-        var file = Path.Combine("SQL", "420_SDK.sql");
-        var rawSql = await File.ReadAllTextAsync(file);
-        await MicrotingDbContext!.Database.ExecuteSqlRawAsync(rawSql);
-    }
-
-    protected async Task<Core> GetCore()
-    {
-        // Core.StartSqlOnly only connects and validates settings - it does not
-        // migrate - so the SDK database must already be provisioned before it runs.
-        // This only provisions (once per fixture) and never resets data -- see
-        // EnsureSdkDbProvisionedAsync's doc comment.
-        await EnsureSdkDbProvisionedAsync();
-
-        var core = new Core();
-        await core.StartSqlOnly(_mariadbTestcontainer.GetConnectionString().Replace("myDb", "420_SDK")
-            .Replace("bla", "root"));
-        return core;
     }
 
     [SetUp]
     public async Task Setup()
     {
-        if (_mariadbTestcontainer.State == TestcontainersStates.Undefined)
-        {
-            await _mariadbTestcontainer.StartAsync();
-        }
+        await EnsureContainerStartedAsync();
 
-        // Reset SDK data once per test -- but only if an earlier test in this
-        // fixture already provisioned it (MicrotingDbContext != null). On the
-        // first test of a fixture, provisioning (triggered lazily by that
-        // test's own GetCore() call, if it makes one) already leaves the SDK
-        // database freshly loaded from the dump, so resetting here too would
-        // just be a redundant ~7s replay.
-        if (MicrotingDbContext != null)
-        {
-            await ResetSdkDbDataAsync();
-        }
+        _sdkReadyForCurrentTest = false;
 
-        TimePlanningPnDbContext = GetTimePlanningPnDbContext(_mariadbTestcontainer.GetConnectionString());
+        // Created before the DB work (it does not connect), so TearDown can
+        // dispose it even if the build or restore below throws. Every test,
+        // the first included, gets a context with an empty change tracker.
+        TimePlanningPnDbContext = CreateTimePlanningPnDbContext();
+
+        if (_pluginTemplate == null)
+        {
+            BuildAndSeedTimePlanningPnDb();
+            _pluginTemplate = await DbTemplate.CreateAsync(PluginConnectionString, PluginDbName);
+        }
+        else
+        {
+            await _pluginTemplate.RestoreAsync();
+        }
     }
 
     [OneTimeTearDown]

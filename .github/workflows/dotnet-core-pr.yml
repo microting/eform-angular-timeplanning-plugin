@@ -299,7 +299,7 @@ jobs:
           - name: k
             filter: "FullyQualifiedName=TimePlanning.Pn.Test.PlannerGridAndEditTests|FullyQualifiedName=TimePlanning.Pn.Test.PlannerPureLogicTests|FullyQualifiedName=TimePlanning.Pn.Test.PlannerAccessWiringTests"
           - name: l
-            filter: "FullyQualifiedName=TimePlanning.Pn.Test.PlannerAbsenceAndImportTests"
+            filter: "FullyQualifiedName=TimePlanning.Pn.Test.PlannerAbsenceAndImportTests|FullyQualifiedName=TimePlanning.Pn.Test.TestDbResetCanaryTests"
           - name: k2
             filter: "FullyQualifiedName=TimePlanning.Pn.Test.PlannerAdminAndPreviewTests"
     steps:
