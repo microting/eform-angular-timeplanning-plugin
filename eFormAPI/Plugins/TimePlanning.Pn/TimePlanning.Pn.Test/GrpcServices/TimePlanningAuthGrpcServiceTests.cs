@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
@@ -38,7 +41,7 @@ public class TimePlanningAuthGrpcServiceTests
         _roleManager = null;
         _tokenOptions = Substitute.For<IOptions<EformTokenOptions>>();
         _grpcService = new TimePlanningAuthGrpcService(
-            _deviceService, _userService, _userManager, _roleManager, _tokenOptions);
+            _deviceService, _userService, _userManager, SubstituteSignInManager(_userManager), _roleManager, _tokenOptions);
     }
 
     [TearDown]
@@ -142,8 +145,34 @@ public class TimePlanningAuthGrpcServiceTests
         Substitute.For<UserManager<EformUser>>(
             Substitute.For<IUserStore<EformUser>>(), null, null, null, null, null, null, null, null);
 
-    private TimePlanningAuthGrpcService ServiceWith(UserManager<EformUser> userManager) =>
-        new(_deviceService, _userService, userManager, _roleManager, _tokenOptions);
+    private static SignInManager<EformUser> SubstituteSignInManager(UserManager<EformUser> userManager) =>
+        Substitute.For<SignInManager<EformUser>>(
+            userManager,
+            Substitute.For<IHttpContextAccessor>(),
+            Substitute.For<IUserClaimsPrincipalFactory<EformUser>>(),
+            Substitute.For<IOptions<IdentityOptions>>(),
+            Substitute.For<ILogger<SignInManager<EformUser>>>(),
+            Substitute.For<IAuthenticationSchemeProvider>(),
+            Substitute.For<IUserConfirmation<EformUser>>());
+
+    // The password check goes through the SignInManager, so each test also tells it what to answer.
+    private TimePlanningAuthGrpcService ServiceWith(
+        UserManager<EformUser> userManager, SignInResult passwordResult = null)
+    {
+        var signInManager = SubstituteSignInManager(userManager);
+        signInManager.CheckPasswordSignInAsync(Arg.Any<EformUser>(), Arg.Any<string>(), Arg.Any<bool>())
+            .Returns(passwordResult ?? SignInResult.Success);
+        return new(_deviceService, _userService, userManager, signInManager, _roleManager, _tokenOptions);
+    }
+
+    private static EformUser ActiveUser() => new()
+    {
+        Id = 43,
+        UserName = "jane.doe@example.org",
+        Email = "jane.doe@example.org",
+        EmailConfirmed = true,
+        IsActive = true
+    };
 
     private static EformUser DisabledUser() => new()
     {
@@ -159,12 +188,11 @@ public class TimePlanningAuthGrpcServiceTests
     {
         var userManager = SubstituteUserManager();
         userManager.FindByNameAsync(Arg.Any<string>()).Returns(DisabledUser());
-        userManager.CheckPasswordAsync(Arg.Any<EformUser>(), Arg.Any<string>()).Returns(true);
         // A role, so the call would otherwise get past every other check and mint a token -
         // without this the method returns "Role ... not found" and the refusal proves nothing.
         userManager.GetRolesAsync(Arg.Any<EformUser>()).Returns(new List<string> { "admin" });
 
-        var response = await ServiceWith(userManager).AuthenticateUser(
+        var response = await ServiceWith(userManager, SignInResult.Success).AuthenticateUser(
             new AuthenticateUserRequest { Username = "someone@example.com", Password = "right" }, TestServerCallContextFactory.Create());
 
         Assert.That(response.Success, Is.False, "a disabled account must not be able to log in");
@@ -177,8 +205,7 @@ public class TimePlanningAuthGrpcServiceTests
     {
         var disabledManager = SubstituteUserManager();
         disabledManager.FindByNameAsync(Arg.Any<string>()).Returns(DisabledUser());
-        disabledManager.CheckPasswordAsync(Arg.Any<EformUser>(), Arg.Any<string>()).Returns(true);
-        var disabled = await ServiceWith(disabledManager).AuthenticateUser(
+        var disabled = await ServiceWith(disabledManager, SignInResult.Success).AuthenticateUser(
             new AuthenticateUserRequest { Username = "someone@example.com", Password = "right" }, TestServerCallContextFactory.Create());
 
         var unknownManager = SubstituteUserManager();
@@ -191,6 +218,70 @@ public class TimePlanningAuthGrpcServiceTests
             "a disabled account must not be distinguishable from one that does not exist");
         Assert.That(unknown.Message, Does.Not.Contain("someone@example.com"),
             "the response must not repeat what was typed");
+    }
+
+    [Test]
+    public async Task AuthenticateUser_UsesSignInManager()
+    {
+        var userManager = SubstituteUserManager();
+        var user = ActiveUser();
+        userManager.FindByNameAsync(Arg.Any<string>()).Returns(user);
+        var signInManager = SubstituteSignInManager(userManager);
+        signInManager.CheckPasswordSignInAsync(user, "right", true).Returns(SignInResult.Failed);
+        var service = new TimePlanningAuthGrpcService(
+            _deviceService, _userService, userManager, signInManager, _roleManager, _tokenOptions);
+
+        var response = await service.AuthenticateUser(
+            new AuthenticateUserRequest { Username = "jane.doe@example.org", Password = "right" },
+            TestServerCallContextFactory.Create());
+
+        await signInManager.Received(1).CheckPasswordSignInAsync(user, "right", true);
+        await userManager.DidNotReceive().CheckPasswordAsync(Arg.Any<EformUser>(), Arg.Any<string>());
+        Assert.That(response.Success, Is.False);
+        Assert.That(response.Message, Is.EqualTo(ExpectedMessage));
+    }
+
+    private static IEnumerable<SignInResult> RefusedPasswordResults()
+    {
+        yield return SignInResult.LockedOut;
+        yield return SignInResult.NotAllowed;
+    }
+
+    [TestCaseSource(nameof(RefusedPasswordResults))]
+    public async Task AuthenticateUser_LockedOutOrNotAllowed_ReturnsInvalidCredentialsMessage(
+        SignInResult result)
+    {
+        var userManager = SubstituteUserManager();
+        userManager.FindByNameAsync(Arg.Any<string>()).Returns(ActiveUser());
+        userManager.GetRolesAsync(Arg.Any<EformUser>()).Returns(new List<string> { "admin" });
+
+        var response = await ServiceWith(userManager, result).AuthenticateUser(
+            new AuthenticateUserRequest { Username = "jane.doe@example.org", Password = "right" },
+            TestServerCallContextFactory.Create());
+
+        Assert.That(response.Success, Is.False);
+        Assert.That(response.Message, Is.EqualTo(ExpectedMessage));
+        Assert.That(response.Model, Is.Null);
+    }
+
+    [Test]
+    public async Task AuthenticateUser_InactiveUserWithCorrectPassword_IsRefused_AfterPasswordCheck()
+    {
+        var userManager = SubstituteUserManager();
+        var user = DisabledUser();
+        userManager.FindByNameAsync(Arg.Any<string>()).Returns(user);
+        var signInManager = SubstituteSignInManager(userManager);
+        signInManager.CheckPasswordSignInAsync(user, "right", true).Returns(SignInResult.Success);
+        var service = new TimePlanningAuthGrpcService(
+            _deviceService, _userService, userManager, signInManager, _roleManager, _tokenOptions);
+
+        var response = await service.AuthenticateUser(
+            new AuthenticateUserRequest { Username = "someone@example.com", Password = "right" },
+            TestServerCallContextFactory.Create());
+
+        Assert.That(response.Success, Is.False);
+        Assert.That(response.Message, Is.EqualTo(ExpectedMessage));
+        await signInManager.Received(1).CheckPasswordSignInAsync(user, "right", true);
     }
 
     [Test]
