@@ -26,6 +26,7 @@ public class TimePlanningAuthGrpcService : TimePlanningAuthService.TimePlanningA
     private readonly ITimePlanningRegistrationDeviceService _registrationDeviceService;
     private readonly IUserService _userService;
     private readonly UserManager<EformUser> _userManager;
+    private readonly SignInManager<EformUser> _signInManager;
     private readonly RoleManager<EformRole> _roleManager;
     private readonly IOptions<EformTokenOptions> _tokenOptions;
 
@@ -43,12 +44,14 @@ public class TimePlanningAuthGrpcService : TimePlanningAuthService.TimePlanningA
         ITimePlanningRegistrationDeviceService registrationDeviceService,
         IUserService userService,
         UserManager<EformUser> userManager,
+        SignInManager<EformUser> signInManager,
         RoleManager<EformRole> roleManager,
         IOptions<EformTokenOptions> tokenOptions)
     {
         _registrationDeviceService = registrationDeviceService;
         _userService = userService;
         _userManager = userManager;
+        _signInManager = signInManager;
         _roleManager = roleManager;
         _tokenOptions = tokenOptions;
     }
@@ -84,8 +87,8 @@ public class TimePlanningAuthGrpcService : TimePlanningAuthService.TimePlanningA
 
     /// <summary>
     /// gRPC mirror of POST /api/auth/token (grant_type=password).
-    /// Validates username + password directly via UserManager (no SignInManager
-    /// — that is HTTP-bound), then mints a JWT using the same claim-set as
+    /// Validates username + password through the host's SignInManager (password check
+    /// only, no cookie or session), then mints a JWT using the same claim-set as
     /// <see cref="RefreshToken"/> / eFormAPI.Web AuthService.GenerateToken.
     /// </summary>
     /// <remarks>
@@ -95,8 +98,6 @@ public class TimePlanningAuthGrpcService : TimePlanningAuthService.TimePlanningA
     /// <item>2FA / Google Authenticator paths — gated by per-tenant config and
     /// by user.TwoFactorEnabled. The contract test user does not have it on,
     /// and the proto request has no <c>code</c> field.</item>
-    /// <item>SignInManager lockout tracking — would require HttpContext
-    /// access. Falls back to a plain CheckPasswordAsync.</item>
     /// <item>IClaimsService / IAuthCacheService warm-up — neither interface is
     /// plugin-accessible. The next REST call rebuilds the cache lazily.</item>
     /// </list>
@@ -134,7 +135,12 @@ public class TimePlanningAuthGrpcService : TimePlanningAuthService.TimePlanningA
                 };
             }
 
-            var passwordOk = await _userManager.CheckPasswordAsync(user, request.Password);
+            // Through the SignInManager so the tenant's central-aware sign-in covers this
+            // login too, and so wrong passwords count towards lockout. A locked-out or
+            // not-allowed result is simply not Succeeded and gets the same answer as a
+            // wrong password.
+            var passwordOk = (await _signInManager.CheckPasswordSignInAsync(
+                user, request.Password, lockoutOnFailure: true)).Succeeded;
 
             // Checked after the password, not before: answering earlier for a disabled
             // account would answer faster than a wrong password does, which is a timing
