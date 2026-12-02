@@ -34,18 +34,18 @@
       <PackageReference Include="Google.Apis.Auth" Version="1.78.0" />
       <PackageReference Include="Google.Apis.Sheets.v4" Version="1.78.0.4330" />
       <PackageReference Include="Microting.eForm" Version="11.0.2" />
-      <PackageReference Include="Microting.EformAngularFrontendBase" Version="11.0.0" />
-      <PackageReference Include="Microting.eFormApi.BasePn" Version="11.0.1" />
+      <PackageReference Include="Microting.EformAngularFrontendBase" Version="11.0.2" />
+      <PackageReference Include="Microting.eFormApi.BasePn" Version="11.0.2" />
       <PackageReference Include="McMaster.NETCore.Plugins" Version="2.0.0" />
-      <PackageReference Include="Microting.TimePlanningBase" Version="11.0.1" />
+      <PackageReference Include="Microting.TimePlanningBase" Version="11.0.2" />
       <PackageReference Include="Sentry" Version="7.1.0" />
       <PackageReference Include="FirebaseAdmin" Version="3.7.1" />
       <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
       <!-- Required for TimePlanningAuthGrpcService.RefreshToken JWT minting.
            Mirrors the eFormAPI.Web auth flow without taking a project-ref on
            the host (which would violate the no-project-references rule). -->
-      <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
-      <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.23.0" />
+      <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
+      <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.25.0" />
     </ItemGroup>
 
     <ItemGroup>
