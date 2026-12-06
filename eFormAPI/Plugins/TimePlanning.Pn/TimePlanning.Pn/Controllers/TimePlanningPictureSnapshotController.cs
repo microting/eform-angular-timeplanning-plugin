@@ -24,7 +24,6 @@ SOFTWARE.
 
 #nullable enable
 using System;
-using System.Linq;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 
@@ -83,14 +82,11 @@ public class TimePlanningPictureSnapshotController : ControllerBase
         // Log request details
         var contentType = Request.ContentType;
         var hasBody = Request.ContentLength > 0;
-        var headers = string.Join(", ", Request.Headers.Select(h => $"{h.Key}: {h.Value}"));
 
         Console.WriteLine($"Content-Type: {contentType}");
         Console.WriteLine($"Content-Length: {Request.ContentLength}");
         Console.WriteLine($"Has Body: {hasBody}");
-        Console.WriteLine($"Headers: {headers}");
         Console.WriteLine($"Model is null: {model == null}");
-        Console.WriteLine($"Token: {token}");
         Console.WriteLine($"File is null: {file == null}");
         if (model != null)
         {
