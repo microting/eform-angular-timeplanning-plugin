@@ -378,7 +378,9 @@ public class TimeSettingService(
                 var currentUser = baseDbContext.Users
                     .Single(x => x.Id == currentUserAsync.Id);
 
-                if (!await IsAdminAsync(currentUser.Id))
+                // Delegates have no SDK Worker; like admins, they see every site.
+                if (!await IsAdminAsync(currentUser.Id)
+                    && !await SiteScopeResolver.IsDelegatedPrincipalAsync(baseDbContext, currentUser.Id))
                 {
                     // Mirror the "no managers anywhere" fallback that
                     // TimePlanningPlanningService.Index() uses (PR #1490). When no worker is

@@ -102,8 +102,8 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7102);
         await CreateAssignedSite(7103);
 
-        var advisor = await SeedUserAsync(DelegatedEmail("a1b2c3"));
-        await SeedDelegatedLoginAsync(advisor);
+        var advisor = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, DelegatedEmail("a1b2c3"));
+        await IdentitySeed.SeedDelegatedLoginAsync(SeededBaseDbContext!, advisor);
         PointCallerAt(advisor);
 
         // Guard: the degenerate-state fallback must be unreachable here, or this
@@ -134,8 +134,8 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7112, isManager: true);
         await LinkWorkerToSite(7111, email, employeeNo: "1");
 
-        var advisor = await SeedUserAsync(email);
-        await SeedDelegatedLoginAsync(advisor);
+        var advisor = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, email);
+        await IdentitySeed.SeedDelegatedLoginAsync(SeededBaseDbContext!, advisor);
         PointCallerAt(advisor);
 
         var scope = await ResolveAsync();
@@ -167,9 +167,9 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7121, isManager: true);
         await CreateAssignedSite(7122);
 
-        var advisor = await SeedUserAsync(delegatedEmail);
-        await SeedDelegatedLoginAsync(advisor);
-        var ordinary = await SeedUserAsync(ordinaryEmail);
+        var advisor = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, delegatedEmail);
+        await IdentitySeed.SeedDelegatedLoginAsync(SeededBaseDbContext!, advisor);
+        var ordinary = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, ordinaryEmail);
 
         var captured = new List<string>();
         using (SentryHubCapturing(captured))
@@ -218,7 +218,7 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7131, isManager: true);
         await CreateAssignedSite(7132);
 
-        var impostor = await SeedUserAsync(DelegatedEmail("not-really"));
+        var impostor = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, DelegatedEmail("not-really"));
         PointCallerAt(impostor);
 
         Assert.That(impostor.PasswordHash, Is.Null,
@@ -242,8 +242,8 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7141, isManager: true);
         await CreateAssignedSite(7142);
 
-        var linked = await SeedUserAsync("linked@example.com");
-        await SeedLoginAsync(linked, PlainLinkProvider, "portal-key-1");
+        var linked = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, "linked@example.com");
+        await IdentitySeed.SeedLoginAsync(SeededBaseDbContext!, linked, PlainLinkProvider, "portal-key-1");
         PointCallerAt(linked);
 
         var scope = await ResolveAsync();
@@ -283,7 +283,7 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7201, isManager: true);
         await CreateAssignedSite(7202);
 
-        var admin = await SeedUserAsync("admin-role@example.com", roleName: AdminRole);
+        var admin = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, "admin-role@example.com", roleName: AdminRole);
         PointCallerAt(admin);
 
         var scope = await ResolveAsync();
@@ -298,7 +298,7 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7211, isManager: true);
         await CreateAssignedSite(7212);
 
-        var user = await SeedUserAsync("eform-admin@example.com");
+        var user = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, "eform-admin@example.com");
         await AddToGroupAsync(user, EformAdminsGroup);
         PointCallerAt(user);
 
@@ -316,7 +316,7 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7221);
         await CreateAssignedSite(7222);
 
-        var user = await SeedUserAsync("eform-user-nomanager@example.com");
+        var user = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, "eform-user-nomanager@example.com");
         await AddToGroupAsync(user, EformUsersGroup);
         PointCallerAt(user);
 
@@ -337,7 +337,7 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7232, isManager: true);
         await LinkWorkerToSite(7231, email, employeeNo: "1");
 
-        var user = await SeedUserAsync(email);
+        var user = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, email);
         await AddToGroupAsync(user, EformUsersGroup);
         PointCallerAt(user);
 
@@ -358,7 +358,7 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7242);
         await LinkWorkerToSite(7241, email, employeeNo: "1");
 
-        var user = await SeedUserAsync(email);
+        var user = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, email);
         await AddToGroupAsync(user, EformUsersGroup);
         await AddToGroupAsync(user, KunTidGroup);
         PointCallerAt(user);
@@ -385,7 +385,7 @@ public class SiteScopeResolverTests : TestBaseSetup
         await CreateAssignedSite(7252, isManager: true);
         await LinkWorkerToSite(7251, email, employeeNo: "1");
 
-        var user = await SeedUserAsync(email);
+        var user = await IdentitySeed.SeedUserAsync(SeededBaseDbContext!, email);
         PointCallerAt(user);
 
         var scope = await ResolveAsync();
@@ -428,50 +428,6 @@ public class SiteScopeResolverTests : TestBaseSetup
         Assert.That(scope.RestrictToOwnSite, Is.True);
         Assert.That(scope.OwnSiteId, Is.EqualTo(siteId));
         Assert.That(scope.ScopedSites.Select(x => x.SiteId), Is.EquivalentTo(new[] { siteId }));
-    }
-
-    private async Task<EformUser> SeedUserAsync(string email, string? roleName = null)
-    {
-        var db = SeededBaseDbContext!;
-        var user = new EformUser
-        {
-            UserName = email,
-            Email = email,
-            FirstName = "Test",
-            LastName = "User"
-        };
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
-
-        if (roleName != null)
-        {
-            var role = new EformRole { Name = roleName, NormalizedName = roleName.ToUpperInvariant() };
-            db.Roles.Add(role);
-            await db.SaveChangesAsync();
-            db.UserRoles.Add(new EformUserRole { UserId = user.Id, RoleId = role.Id });
-            await db.SaveChangesAsync();
-        }
-
-        return user;
-    }
-
-    /// <summary>The one marker that makes a caller a delegated principal — the
-    /// same row the host's UserManagerLockoutExtensions.IsDelegatedPrincipalAsync
-    /// reads.</summary>
-    private Task SeedDelegatedLoginAsync(EformUser user) =>
-        SeedLoginAsync(user, SiteScopeResolver.DelegatedLoginProvider, $"advisor-{user.Id}");
-
-    private async Task SeedLoginAsync(EformUser user, string provider, string providerKey)
-    {
-        var db = SeededBaseDbContext!;
-        db.UserLogins.Add(new IdentityUserLogin<int>
-        {
-            UserId = user.Id,
-            LoginProvider = provider,
-            ProviderKey = providerKey,
-            ProviderDisplayName = provider
-        });
-        await db.SaveChangesAsync();
     }
 
     private async Task AddToGroupAsync(EformUser user, string groupName)
