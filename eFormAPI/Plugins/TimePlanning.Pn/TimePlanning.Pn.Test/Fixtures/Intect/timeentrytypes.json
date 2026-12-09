@@ -1,0 +1,4 @@
+[
+  { "TimeEntryTypeId": 11, "Name": "Normal", "Identifier": "NORMAL", "ExternalReference": null, "IsActive": true },
+  { "TimeEntryTypeId": 12, "Name": "Overtime 50", "Identifier": "OT50", "ExternalReference": "X-12", "IsActive": true }
+]

@@ -61,7 +61,7 @@ public class RebusQueueNamesTests
     public void ProductionSources_NeverPrintACredential()
     {
         var call = new Regex(@"Console\.Write(Line)?\s*\(|\b(_?logger|Log)\.(Log\w*|Information|Warning|Error|Debug|Trace|Critical)\s*\(");
-        var secret = new Regex(@"assword|amqp://|onnection ?[Ss]tring[^{]{0,5}\{|\{[^}]*onnectionString[^}]*\}|Token[:]\s*\{|Headers[:]\s*\{");
+        var secret = new Regex(@"assword|amqp://|onnection ?[Ss]tring[^{]{0,5}\{|\{[^}]*onnectionString[^}]*\}|Token[:]\s*\{|Headers[:]\s*\{|ApiSecret|Authorization|SignOnToken|\bToken\b\s*\+");
         var sep = Path.DirectorySeparatorChar;
 
         var offenders = Directory.EnumerateFiles(SourceDirectory(), "*.cs", SearchOption.AllDirectories)
