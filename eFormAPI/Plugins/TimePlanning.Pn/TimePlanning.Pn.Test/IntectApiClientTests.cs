@@ -181,6 +181,32 @@ public class IntectApiClientTests
     }
 
     [Test]
+    public async Task GetHoursUnitTypeId_NullElementsInArray_SkippedWithoutThrow()
+    {
+        var (client, stub) = Build();
+        stub.Enqueue(StubHttpMessageHandler.Json(200, "login.json"))
+            .Enqueue(StubHttpMessageHandler.Json(200, "[null,{\"Id\":7,\"Key\":\"Hours\"},null]"));
+
+        var result = await client.GetHoursUnitTypeIdAsync();
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(result.Value, Is.EqualTo(7));
+    }
+
+    [Test]
+    public async Task GetEmployments_NullElementsInArray_Dropped()
+    {
+        var (client, stub) = Build();
+        stub.Enqueue(StubHttpMessageHandler.Json(200, "login.json"))
+            .Enqueue(StubHttpMessageHandler.Json(200, "[null]"));
+
+        var result = await client.GetEmploymentsAsync();
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(result.Value, Is.Empty);
+    }
+
+    [Test]
     public async Task CreateTimeEntries_PostsPascalCaseArray()
     {
         var (client, stub) = Build();

@@ -26,13 +26,16 @@ public sealed class IntectApiClientFactory : IIntectApiClientFactory
         var raw = credentials.BaseUrl ?? string.Empty;
         if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps
+            || !uri.IsDefaultPort
+            || uri.UserInfo.Length > 0
             || !AllowedHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase))
         {
             return new RejectedIntectApiClient();
         }
 
         var http = _httpClientFactory.CreateClient("intect");
-        http.BaseAddress = new Uri(raw.EndsWith('/') ? raw : raw + "/");
+        // Only scheme + host are kept: any path, query or fragment would corrupt relative request URIs.
+        http.BaseAddress = new Uri(uri.GetLeftPart(UriPartial.Authority) + "/");
         return new IntectApiClient(http, credentials, _loggerFactory.CreateLogger<IntectApiClient>());
     }
 }

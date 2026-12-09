@@ -139,9 +139,11 @@ public class IntectApiClientErrorTests
     [TestCase("https://api.intect.app.evil.example.com/")]
     [TestCase("not a url")]
     [TestCase("")]
+    [TestCase("https://api.intect.app:8443/")]
+    [TestCase("https://user@api.intect.app/")]
     public async Task Factory_DisallowedBaseUrl_FailsWithoutAnyRequest(string baseUrl)
     {
-        var (factory, stub) = BuildFactory();
+        var (factory, stub, _) = BuildFactory();
 
         var client = factory.Create(new IntectCredentials(baseUrl, "user@example.com", "pw", null));
 
@@ -153,12 +155,14 @@ public class IntectApiClientErrorTests
         Assert.That(stub.Requests, Is.Empty);
     }
 
-    [TestCase("https://api.intect.app")]
-    [TestCase("https://api.intect.app/")]
-    [TestCase("https://API.TestIntect.app/")]
-    public async Task Factory_AllowedBaseUrl_Works(string baseUrl)
+    [TestCase("https://api.intect.app", "https://api.intect.app/")]
+    [TestCase("https://api.intect.app/", "https://api.intect.app/")]
+    [TestCase("https://API.TestIntect.app/", "https://api.testintect.app/")]
+    [TestCase("https://api.intect.app/?x=1", "https://api.intect.app/")]
+    [TestCase("https://api.intect.app:443/", "https://api.intect.app/")]
+    public async Task Factory_AllowedBaseUrl_Works(string baseUrl, string expectedBaseAddress)
     {
-        var (factory, stub) = BuildFactory();
+        var (factory, stub, createdClient) = BuildFactory();
         stub.Enqueue(StubHttpMessageHandler.Json(200, "login.json"));
 
         var client = factory.Create(new IntectCredentials(baseUrl, "user@example.com", "pw", null));
@@ -167,14 +171,29 @@ public class IntectApiClientErrorTests
         Assert.That(result.Success, Is.True);
         Assert.That(stub.Requests.Count, Is.EqualTo(1));
         Assert.That(stub.Requests[0].Path, Is.EqualTo("/api/auth/login"));
+        Assert.That(createdClient()!.BaseAddress!.ToString(), Is.EqualTo(expectedBaseAddress));
     }
 
-    private static (IntectApiClientFactory factory, StubHttpMessageHandler stub) BuildFactory()
+    private static (IntectApiClientFactory factory, StubHttpMessageHandler stub, Func<HttpClient?> createdClient) BuildFactory()
     {
         var stub = new StubHttpMessageHandler();
+        HttpClient? created = null;
         var httpFactory = Substitute.For<IHttpClientFactory>();
-        httpFactory.CreateClient("intect").Returns(_ => new HttpClient(stub));
-        return (new IntectApiClientFactory(httpFactory, NullLoggerFactory.Instance), stub);
+        httpFactory.CreateClient("intect").Returns(_ => created = new HttpClient(stub));
+        return (new IntectApiClientFactory(httpFactory, NullLoggerFactory.Instance), stub, () => created);
+    }
+
+    [Test]
+    public void Credentials_ToString_RedactsPassword()
+    {
+        const string secretValue = "s3cr3t-pw-value";
+        var creds = new IntectCredentials("https://api.testintect.app/", "user@example.com", secretValue, 42);
+
+        var text = creds.ToString();
+
+        Assert.That(text, Does.Not.Contain(secretValue));
+        Assert.That(text, Does.Contain("Password = ***"));
+        Assert.That(text, Does.Contain("user@example.com"));
     }
 
     [Test]

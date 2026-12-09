@@ -125,7 +125,11 @@ public sealed class IntectApiClient : IIntectApiClient
 
         try
         {
-            var items = JsonSerializer.Deserialize<List<T>>(raw.Body, JsonOptions) ?? new List<T>();
+            // Null array elements are dropped so callers can dereference every item.
+            var items = (JsonSerializer.Deserialize<List<T?>>(raw.Body, JsonOptions) ?? new List<T?>())
+                .Where(item => item != null)
+                .Select(item => item!)
+                .ToList();
             return new IntectResult<IReadOnlyList<T>>(true, items, null, raw.StatusCode);
         }
         catch (JsonException)

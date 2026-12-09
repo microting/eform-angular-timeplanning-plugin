@@ -3,7 +3,12 @@ using System;
 
 namespace TimePlanning.Pn.Infrastructure.Intect;
 
-public sealed record IntectCredentials(string BaseUrl, string Username, string Password, int? CompanyId);
+public sealed record IntectCredentials(string BaseUrl, string Username, string Password, int? CompanyId)
+{
+    // The compiler-generated ToString() would print Password; redact it so credentials never leak into logs.
+    public override string ToString() =>
+        $"IntectCredentials {{ BaseUrl = {BaseUrl}, Username = {Username}, Password = ***, CompanyId = {CompanyId} }}";
+}
 
 public sealed record IntectEmployment(int UserEmploymentId, string FullName, string? ExternalReference, bool IsActive);
 
