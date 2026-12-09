@@ -5,6 +5,8 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using NUnit.Framework;
 using TimePlanning.Pn.Infrastructure.Intect;
 using TimePlanning.Pn.Test.Helpers;
@@ -107,10 +109,72 @@ public class IntectApiClientErrorTests
     {
         var (client, stub, _) = Build();
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        stub.Enqueue(StubHttpMessageHandler.Json(200, "login.json"));
+        // Cancel mid-flight, then fail like HttpClient does, so the "not from the caller's ct" filter is exercised.
+        stub.Enqueue(_ =>
+        {
+            cts.Cancel();
+            throw new TaskCanceledException("cancelled");
+        });
 
         await Assert.CatchAsync<OperationCanceledException>(async () => await client.GetEmploymentsAsync(cts.Token));
+    }
+
+    [TestCase("{\"SignOnToken\":null}")]
+    [TestCase("{\"SignOnToken\":{\"Token\":42}}")]
+    [TestCase("{\"SignOnToken\":\"abc\"}")]
+    [TestCase("[1,2]")]
+    public async Task Login_MalformedTokenShape_FailsWithoutThrow(string body)
+    {
+        var (client, stub, _) = Build();
+        stub.Enqueue(StubHttpMessageHandler.Json(200, body));
+
+        var result = await client.TestConnectionAsync();
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Error, Is.EqualTo("INTECT login returned no token"));
+    }
+
+    [TestCase("https://evil.example.com/")]
+    [TestCase("http://api.intect.app/")]
+    [TestCase("https://api.intect.app.evil.example.com/")]
+    [TestCase("not a url")]
+    [TestCase("")]
+    public async Task Factory_DisallowedBaseUrl_FailsWithoutAnyRequest(string baseUrl)
+    {
+        var (factory, stub) = BuildFactory();
+
+        var client = factory.Create(new IntectCredentials(baseUrl, "user@example.com", "pw", null));
+
+        Assert.That((await client.TestConnectionAsync()).Success, Is.False);
+        var employments = await client.GetEmploymentsAsync();
+        Assert.That(employments.Success, Is.False);
+        Assert.That(employments.Error, Is.EqualTo("INTECT base URL is not allowed"));
+        Assert.That((await client.DeleteTimeEntriesAsync(new[] { 1 })).Success, Is.False);
+        Assert.That(stub.Requests, Is.Empty);
+    }
+
+    [TestCase("https://api.intect.app")]
+    [TestCase("https://api.intect.app/")]
+    [TestCase("https://API.TestIntect.app/")]
+    public async Task Factory_AllowedBaseUrl_Works(string baseUrl)
+    {
+        var (factory, stub) = BuildFactory();
+        stub.Enqueue(StubHttpMessageHandler.Json(200, "login.json"));
+
+        var client = factory.Create(new IntectCredentials(baseUrl, "user@example.com", "pw", null));
+        var result = await client.TestConnectionAsync();
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(stub.Requests.Count, Is.EqualTo(1));
+        Assert.That(stub.Requests[0].Path, Is.EqualTo("/api/auth/login"));
+    }
+
+    private static (IntectApiClientFactory factory, StubHttpMessageHandler stub) BuildFactory()
+    {
+        var stub = new StubHttpMessageHandler();
+        var httpFactory = Substitute.For<IHttpClientFactory>();
+        httpFactory.CreateClient("intect").Returns(_ => new HttpClient(stub));
+        return (new IntectApiClientFactory(httpFactory, NullLoggerFactory.Instance), stub);
     }
 
     [Test]

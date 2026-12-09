@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Linq;
 using System.Net.Http;
 using Microsoft.Extensions.Logging;
 
@@ -16,11 +17,22 @@ public sealed class IntectApiClientFactory : IIntectApiClientFactory
         _loggerFactory = loggerFactory;
     }
 
+    private static readonly string[] AllowedHosts = { "api.intect.app", "api.testintect.app" };
+
     public IIntectApiClient Create(IntectCredentials credentials)
     {
+        // The base URL is an admin-entered setting and the login sends Basic user:password to it,
+        // so only the known INTECT hosts over https are accepted; anything else never gets a request.
+        var raw = credentials.BaseUrl ?? string.Empty;
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !AllowedHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase))
+        {
+            return new RejectedIntectApiClient();
+        }
+
         var http = _httpClientFactory.CreateClient("intect");
-        var baseUrl = credentials.BaseUrl.EndsWith('/') ? credentials.BaseUrl : credentials.BaseUrl + "/";
-        http.BaseAddress = new Uri(baseUrl);
+        http.BaseAddress = new Uri(raw.EndsWith('/') ? raw : raw + "/");
         return new IntectApiClient(http, credentials, _loggerFactory.CreateLogger<IntectApiClient>());
     }
 }

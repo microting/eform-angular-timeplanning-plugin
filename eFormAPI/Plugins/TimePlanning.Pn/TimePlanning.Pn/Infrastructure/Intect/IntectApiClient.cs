@@ -20,7 +20,12 @@ namespace TimePlanning.Pn.Infrastructure.Intect;
 /// </summary>
 public sealed class IntectApiClient : IIntectApiClient
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    // INTECT's wire format is PascalCase, so serialization must not apply any naming policy.
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = null
+    };
 
     private readonly HttpClient _http;
     private readonly IntectCredentials _creds;
@@ -132,7 +137,7 @@ public sealed class IntectApiClient : IIntectApiClient
     private static HttpRequestMessage Json(HttpMethod method, string path, object payload) =>
         new(method, path)
         {
-            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json")
         };
 
     /// <summary>
@@ -190,8 +195,11 @@ public sealed class IntectApiClient : IIntectApiClient
         try
         {
             using var doc = JsonDocument.Parse(raw.Body);
-            if (doc.RootElement.TryGetProperty("SignOnToken", out var sot)
-                && sot.TryGetProperty("Token", out var tok))
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("SignOnToken", out var sot)
+                && sot.ValueKind == JsonValueKind.Object
+                && sot.TryGetProperty("Token", out var tok)
+                && tok.ValueKind == JsonValueKind.String)
             {
                 token = tok.GetString();
             }
