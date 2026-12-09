@@ -1,0 +1,7 @@
+{
+  "SignOnToken": {
+    "Token": "tok-8f3a1c2d-example",
+    "ExpiresAt": "2026-12-08T10:00:00Z"
+  },
+  "UserId": 42
+}
