@@ -89,12 +89,7 @@ public sealed class IntectApiClient : IIntectApiClient
         }).ToList();
 
         var raw = await SendAsync(() => Json(HttpMethod.Post, "api/timeentry/batch", payload), ct);
-        if (!raw.Success)
-        {
-            return new IntectResult<IReadOnlyList<IntectTimeEntry>>(false, null, raw.Error, raw.StatusCode);
-        }
-
-        return Parse<IntectTimeEntry>(raw);
+        return ParseList<IntectTimeEntry>(raw);
     }
 
     public async Task<IntectResult> PatchTimeEntryAsync(int id, decimal units, int timeEntryTypeId, CancellationToken ct = default)
@@ -113,13 +108,16 @@ public sealed class IntectApiClient : IIntectApiClient
     private async Task<IntectResult<IReadOnlyList<T>>> GetListAsync<T>(string path, CancellationToken ct)
     {
         var raw = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, path), ct);
-        return raw.Success
-            ? Parse<T>(raw)
-            : new IntectResult<IReadOnlyList<T>>(false, null, raw.Error, raw.StatusCode);
+        return ParseList<T>(raw);
     }
 
-    private static IntectResult<IReadOnlyList<T>> Parse<T>(Raw raw)
+    private static IntectResult<IReadOnlyList<T>> ParseList<T>(Raw raw)
     {
+        if (!raw.Success)
+        {
+            return new IntectResult<IReadOnlyList<T>>(false, null, raw.Error, raw.StatusCode);
+        }
+
         try
         {
             var items = JsonSerializer.Deserialize<List<T>>(raw.Body, JsonOptions) ?? new List<T>();
