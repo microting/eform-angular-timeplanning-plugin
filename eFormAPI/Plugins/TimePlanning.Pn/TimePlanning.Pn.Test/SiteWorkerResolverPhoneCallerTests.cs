@@ -20,9 +20,10 @@ namespace TimePlanning.Pn.Test;
 /// #1562 / Adhoc M6 WS-B (p0-s0-02), timeplanning side: a phone-only worker stores the synthetic
 /// <c>&lt;digits&gt;@phone.invalid</c> address on <c>Worker.Email</c> and on the login user (login
 /// <c>UserName</c> = E.164). The caller's own site is resolved by e-mail
-/// (<see cref="SiteScopeResolver.ResolveForCurrentUserAsync"/>), so a phone-only login must reach its
-/// worker's site, an ordinary e-mail login must win over a phone worker of the same person, and an
-/// unknown login must resolve to no site. Each test seeds a decoy worker with a LOWER id that would
+/// (<see cref="SiteScopeResolver.ResolveForCurrentUserAsync"/>) on <c>EformUser.Email</c> only;
+/// <c>UserName</c> is never used. So these tests prove that a phone-only user's synthetic e-mail
+/// resolves its worker's site, that an e-mail user is not captured by a phone worker, and that an
+/// unknown user gets no site. Each test seeds a decoy worker with a LOWER id that would
 /// win under a "first worker" rule. The caller is in no group and holds no role, so the own-site
 /// rule is the one that runs.
 /// </summary>
@@ -50,7 +51,7 @@ public class SiteWorkerResolverPhoneCallerTests : TestBaseSetup
     [Test]
     public async Task PhoneOnlyWorker_E164Username_ResolvesItsSite()
     {
-        await SeedWorkerAsync(7301, "4587654321@phone.invalid", decoy: true);
+        await SeedWorkerAsync(7301, "4587654321@phone.invalid");
         await SeedWorkerAsync(7302, "4512345678@phone.invalid");
         var user = await SeedUserAsync("+4512345678", "4512345678@phone.invalid");
         PointCallerAt(user);
@@ -63,11 +64,11 @@ public class SiteWorkerResolverPhoneCallerTests : TestBaseSetup
     [Test]
     public async Task EmailWins_OverPhoneWorker()
     {
-        await SeedWorkerAsync(7311, "4587654322@phone.invalid", decoy: true);
-        // The phone worker of the same person is seeded before the e-mail worker: it has the lower id.
+        await SeedWorkerAsync(7311, "4587654322@phone.invalid");
+        // The phone worker whose number is this user's UserName is seeded before the e-mail worker: it has the lower id.
         await SeedWorkerAsync(7312, "4512345679@phone.invalid");
         await SeedWorkerAsync(7313, "jane.doe@example.org");
-        var user = await SeedUserAsync("jane.doe@example.org", "jane.doe@example.org");
+        var user = await SeedUserAsync("+4512345679", "jane.doe@example.org");
         PointCallerAt(user);
 
         var scope = await ResolveAsync();
@@ -78,7 +79,7 @@ public class SiteWorkerResolverPhoneCallerTests : TestBaseSetup
     [Test]
     public async Task UnknownUser_GivesNoSite()
     {
-        await SeedWorkerAsync(7321, "4587654323@phone.invalid", decoy: true);
+        await SeedWorkerAsync(7321, "4587654323@phone.invalid");
         await SeedWorkerAsync(7322, "4512345670@phone.invalid");
         var user = await SeedUserAsync("+4500000000", "4500000000@phone.invalid");
         PointCallerAt(user);
@@ -125,7 +126,7 @@ public class SiteWorkerResolverPhoneCallerTests : TestBaseSetup
 
     /// <summary>Seeds the AssignedSite, SDK Site, Worker and SiteWorker of one worker. Workers are
     /// created in call order, so an earlier call has the lower worker id.</summary>
-    private async Task SeedWorkerAsync(int siteUid, string email, bool decoy = false)
+    private async Task SeedWorkerAsync(int siteUid, string email)
     {
         await new AssignedSiteEntity
         {
@@ -139,7 +140,7 @@ public class SiteWorkerResolverPhoneCallerTests : TestBaseSetup
         }.Create(TimePlanningPnDbContext!);
 
         await using var sdkDb = (await GetCore()).DbContextHelper.GetDbContext();
-        var site = new SdkSite { Name = $"{(decoy ? "Decoy" : "Site")} {siteUid}", MicrotingUid = siteUid };
+        var site = new SdkSite { Name = $"Site {siteUid}", MicrotingUid = siteUid };
         await site.Create(sdkDb);
 
         var worker = new SdkWorker
