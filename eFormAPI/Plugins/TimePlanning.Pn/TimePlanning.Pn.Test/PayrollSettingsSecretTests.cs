@@ -121,6 +121,30 @@ public class PayrollSettingsSecretTests : TestBaseSetup
     }
 
     [Test]
+    public async Task ExternalCompanyId_RoundTrips_AndNullClears()
+    {
+        await SeedSettings("s3cret");
+        var update = await _service.UpdatePayrollSettings(
+            new PayrollIntegrationSettingsModel { PayrollSystem = 3, CutoffDay = 19, ExternalCompanyId = 4242 });
+        Assert.That(update.Success, Is.True);
+        Assert.That((await LoadStored()).ExternalCompanyId, Is.EqualTo(4242));
+        Assert.That((await _service.GetPayrollSettings()).Model.ExternalCompanyId, Is.EqualTo(4242));
+
+        await _service.UpdatePayrollSettings(
+            new PayrollIntegrationSettingsModel { PayrollSystem = 3, CutoffDay = 19, ExternalCompanyId = null });
+        Assert.That((await LoadStored()).ExternalCompanyId, Is.Null);
+        Assert.That((await _service.GetPayrollSettings()).Model.ExternalCompanyId, Is.Null);
+    }
+
+    [Test]
+    public async Task ExternalCompanyId_StoredOnFirstCreate()
+    {
+        await _service.UpdatePayrollSettings(
+            new PayrollIntegrationSettingsModel { PayrollSystem = 3, CutoffDay = 19, ExternalCompanyId = 7 });
+        Assert.That((await LoadStored()).ExternalCompanyId, Is.EqualTo(7));
+    }
+
+    [Test]
     public async Task UpdateSettings_CutoffDay29_StillRejected()
     {
         var result = await _service.UpdatePayrollSettings(

@@ -30,6 +30,7 @@ using System.Threading.Tasks;
 using Infrastructure.Models.WorkingHours.Index;
 using Infrastructure.Models.WorkingHours.UpdateCreate;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using Infrastructure.PayrollPush;
 
 /// <summary>
 /// Interface ITimePlanningWorkingHoursService
@@ -48,5 +49,11 @@ public interface ITimePlanningWorkingHoursService
     Task<OperationResult> UpdateWorkingHour(TimePlanningWorkingHoursUpdateModel model);
     Task<OperationResult> UpdateWorkingHour(int? sdkSiteId, TimePlanningWorkingHoursUpdateModel model, string token);
     Task<OperationDataResult<TimePlanningWorkingHourSimpleModel>> ReadSimple(DateTime dateTime, string? softwareVersion, string? model, string? manufacturer, string? osVersion);
+    /// <summary>
+    /// The period's pay lines for a payroll push, computed like the Excel export, for the given
+    /// SDK sites narrowed to the signed-in caller's scope (returned with the lines).
+    /// </summary>
+    Task<OperationDataResult<PayrollPayLineSet>> CalculatePayrollPayLines(
+        IReadOnlyCollection<int> sdkSiteIds, DateTime periodStart, DateTime periodEnd);
     Task<OperationDataResult<TimePlanningHoursSummaryModel>> CalculateHoursSummary(DateTime startDate, DateTime endDate, string? softwareVersion, string? model, string? manufacturer, string? osVersion);
 }

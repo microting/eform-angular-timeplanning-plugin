@@ -170,6 +170,7 @@ public class AssignedSite
     public bool SnapshotEnabled { get; set; }
     public bool IsManager { get; set; }
     public int? PayRuleSetId { get; set; }
+    public int? IntectUserEmploymentId { get; set; }
     public List<int> ManagingTagIds { get; set; } = new List<int>();
     public AutoBreakSettings AutoBreakSettings { get; set; }
 
@@ -334,6 +335,7 @@ public class AssignedSite
             SnapshotEnabled = model.SnapshotEnabled,
             IsManager = model.IsManager,
             PayRuleSetId = model.PayRuleSetId,
+            IntectUserEmploymentId = model.IntectUserEmploymentId,
             ManagingTagIds = new List<int>(), // Loaded separately in GetAssignedSite
         };
     }
