@@ -40,6 +40,7 @@ using TimePlanning.Pn.Infrastructure.Interceptors;
 using TimePlanning.Pn.Infrastructure.Data.Seed.Data;
 using Microting.TimePlanningBase.Infrastructure.Helpers;
 using TimePlanning.Pn.Infrastructure.Models.WorkingHours.UpdateCreate;
+using TimePlanning.Pn.Infrastructure.PayrollPush;
 
 namespace TimePlanning.Pn.Services.TimePlanningWorkingHoursService;
 
@@ -2857,16 +2858,7 @@ public class TimePlanningWorkingHoursService(
             var oneMinuteTimeline = await OneMinuteModeTimeline.BuildAsync(dbContext, assignedSite);
 
             // Load PayRuleSet with day rules + tiers AND day type rules + time bands
-            PayRuleSet payRuleSet = null;
-            if (assignedSite.PayRuleSetId.HasValue)
-            {
-                payRuleSet = await dbContext.PayRuleSets
-                    .Include(p => p.DayRules.Where(d => d.WorkflowState != Constants.WorkflowStates.Removed))
-                    .ThenInclude(d => d.Tiers.Where(t => t.WorkflowState != Constants.WorkflowStates.Removed))
-                    .Include(p => p.DayTypeRules.Where(d => d.WorkflowState != Constants.WorkflowStates.Removed))
-                    .ThenInclude(d => d.TimeBandRules.Where(b => b.WorkflowState != Constants.WorkflowStates.Removed))
-                    .FirstOrDefaultAsync(p => p.Id == assignedSite.PayRuleSetId.Value);
-            }
+            var payRuleSet = await LoadPayRuleSetWithRulesAsync(assignedSite.PayRuleSetId);
 
             Thread.CurrentThread.CurrentUICulture = new CultureInfo(language.LanguageCode);
             var culture = new CultureInfo(language.LanguageCode);
@@ -3556,16 +3548,7 @@ public class TimePlanningWorkingHoursService(
                     .FirstOrDefaultAsync(x => x.SiteId == siteForCache.MicrotingUid);
                 if (assignedSiteForCache == null) continue;
 
-                PayRuleSet payRuleSetForCache = null;
-                if (assignedSiteForCache.PayRuleSetId.HasValue)
-                {
-                    payRuleSetForCache = await dbContext.PayRuleSets
-                        .Include(p => p.DayRules.Where(d => d.WorkflowState != Constants.WorkflowStates.Removed))
-                        .ThenInclude(d => d.Tiers.Where(t => t.WorkflowState != Constants.WorkflowStates.Removed))
-                        .Include(p => p.DayTypeRules.Where(d => d.WorkflowState != Constants.WorkflowStates.Removed))
-                        .ThenInclude(d => d.TimeBandRules.Where(b => b.WorkflowState != Constants.WorkflowStates.Removed))
-                        .FirstOrDefaultAsync(p => p.Id == assignedSiteForCache.PayRuleSetId.Value);
-                }
+                var payRuleSetForCache = await LoadPayRuleSetWithRulesAsync(assignedSiteForCache.PayRuleSetId);
 
                 // Union this site's DECLARED codes into the global list so the Total sheet
                 // carries every declared column even for a period with no registered time.
@@ -5033,7 +5016,7 @@ public class TimePlanningWorkingHoursService(
     /// then the holiday code), de-duplicated (first-seen wins), skipping null/empty codes.
     /// Returns an empty list when payRuleSet is null.
     /// </summary>
-    internal static List<string> GetDeclaredPayCodes(PayRuleSet payRuleSet)
+    internal static List<string> GetDeclaredPayCodes(PayRuleSet? payRuleSet)
     {
         var codes = new List<string>();
         if (payRuleSet == null)
@@ -5097,7 +5080,7 @@ public class TimePlanningWorkingHoursService(
     {
         public Microting.eForm.Infrastructure.Data.Entities.Site Site { get; set; }
         public AssignedSite AssignedSite { get; set; }
-        public PayRuleSet PayRuleSet { get; set; }
+        public PayRuleSet? PayRuleSet { get; set; }
         public List<TimePlanningWorkingHoursModel> TimePlannings { get; set; }
         public Dictionary<DateTime, List<PlanRegistrationPayLine>> PayLinesByDate { get; set; }
         /// <summary>Per-site mode-at-registration timeline (built once in the pre-pass).</summary>
@@ -5314,12 +5297,133 @@ public class TimePlanningWorkingHoursService(
         worksheetPart.Worksheet = worksheet;
     }
 
+    /// <summary>
+    /// The pay rule set with its live day rules + tiers and day-type rules + time bands —
+    /// everything <see cref="CalculatePayLinesForDay"/> reads. Null when <paramref name="payRuleSetId"/> is null.
+    /// </summary>
+    private async Task<PayRuleSet?> LoadPayRuleSetWithRulesAsync(int? payRuleSetId)
+    {
+        if (!payRuleSetId.HasValue)
+        {
+            return null;
+        }
+
+        return await dbContext.PayRuleSets
+            .Include(p => p.DayRules.Where(d => d.WorkflowState != Constants.WorkflowStates.Removed))
+            .ThenInclude(d => d.Tiers.Where(t => t.WorkflowState != Constants.WorkflowStates.Removed))
+            .Include(p => p.DayTypeRules.Where(d => d.WorkflowState != Constants.WorkflowStates.Removed))
+            .ThenInclude(d => d.TimeBandRules.Where(b => b.WorkflowState != Constants.WorkflowStates.Removed))
+            .FirstOrDefaultAsync(p => p.Id == payRuleSetId.Value);
+    }
+
+    /// <summary>
+    /// The pay lines of a period for the payroll push, computed exactly like the all-workers
+    /// Excel export (pay rule set applied to netto, or to the netto override when active) plus
+    /// one absence line per paid absence day (see <see cref="PayrollAbsenceLines"/>).
+    /// Lines are merged per (registration, pay code) and zero-hour lines dropped. Sites outside
+    /// the signed-in caller's scope are left out.
+    /// </summary>
+    public async Task<OperationDataResult<PayrollPayLineSet>> CalculatePayrollPayLines(
+        IReadOnlyCollection<int> sdkSiteIds, DateTime periodStart, DateTime periodEnd)
+    {
+        try
+        {
+            var from = periodStart.Date;
+            var to = periodEnd.Date;
+            var core = await coreHelper.GetCore();
+            await using var sdkContext = core.DbContextHelper.GetDbContext();
+            var scope = await ResolveScopeAsync(sdkContext);
+            if (scope.ErrorKey != null)
+            {
+                return new OperationDataResult<PayrollPayLineSet>(false, localizationService.GetString(scope.ErrorKey));
+            }
+
+            var scopedSiteIds = scope.Narrow(sdkSiteIds.Distinct().ToList());
+            var result = new List<PayrollPayLine>();
+            foreach (var siteId in scopedSiteIds)
+            {
+                // IndexUnscoped reads the SDK site with FirstAsync; a site gone from the SDK has no grid.
+                if (!await sdkContext.Sites.AnyAsync(x => x.MicrotingUid == siteId))
+                {
+                    continue;
+                }
+
+                var assignedSite = await dbContext.AssignedSites
+                    .AsNoTracking()
+                    .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
+                    .FirstOrDefaultAsync(x => x.SiteId == siteId);
+                if (assignedSite == null)
+                {
+                    continue;
+                }
+
+                var payRuleSet = await LoadPayRuleSetWithRulesAsync(assignedSite.PayRuleSetId);
+
+                // Unscoped: the caller's scope was applied to the whole site list above.
+                var grid = await IndexUnscoped(new TimePlanningWorkingHoursRequestModel
+                {
+                    DateFrom = from,
+                    DateTo = to,
+                    SiteId = siteId
+                });
+                if (!grid.Success)
+                {
+                    return new OperationDataResult<PayrollPayLineSet>(false, grid.Message);
+                }
+
+                var registrations = await dbContext.PlanRegistrations
+                    .AsNoTracking()
+                    .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
+                    .Where(x => x.SdkSitId == siteId && x.Date >= from && x.Date <= to)
+                    .ToDictionaryAsync(x => x.Id);
+
+                // Only real registrations inside the period: the grid also carries the
+                // carried-over previous day (Id 0) and placeholder days without a row.
+                foreach (var day in grid.Model)
+                {
+                    if (day.Id is not > 0 || !registrations.TryGetValue(day.Id.Value, out var registration))
+                    {
+                        continue;
+                    }
+
+                    var nettoHours = day.NettoHoursOverrideActive ? day.NettoHoursOverride : day.NettoHours;
+                    var totalSeconds = (int)(nettoHours * 3600);
+
+                    var dayLines = CalculatePayLinesForDay(registration.Id, day.Date, day, totalSeconds, payRuleSet)
+                        .Select(l => new PayrollPayLine(siteId, registration.Id, registration.Date, l.PayCode,
+                            l.PayrollCode, l.HoursInSeconds))
+                        .ToList();
+                    var absence = PayrollAbsenceLines.ForRegistration(registration, totalSeconds);
+                    if (absence != null)
+                    {
+                        dayLines.Add(absence);
+                    }
+
+                    result.AddRange(dayLines
+                        .Where(l => !string.IsNullOrEmpty(l.PayCode))
+                        .GroupBy(l => l.PayCode)
+                        .Select(g => g.First() with { HoursInSeconds = g.Sum(l => l.HoursInSeconds) })
+                        .Where(l => l.HoursInSeconds > 0));
+                }
+            }
+
+            return new OperationDataResult<PayrollPayLineSet>(true, new PayrollPayLineSet(scopedSiteIds, result));
+        }
+        catch (Exception e)
+        {
+            SentrySdk.CaptureException(e);
+            logger.LogError(e, "CalculatePayrollPayLines: catch");
+            return new OperationDataResult<PayrollPayLineSet>(false,
+                localizationService.GetString("ErrorWhileObtainingPlannings"));
+        }
+    }
+
     internal static List<PlanRegistrationPayLine> CalculatePayLinesForDay(
         int planRegistrationId,
         DateTime date,
         TimePlanningWorkingHoursModel dayModel,
         int totalSeconds,
-        PayRuleSet payRuleSet)
+        PayRuleSet? payRuleSet)
     {
         if (payRuleSet == null)
         {

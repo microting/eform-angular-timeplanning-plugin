@@ -26,6 +26,7 @@ describe('PayrollExportDialogComponent', () => {
     mockPayrollExportService = {
       preview: vi.fn(),
       exportPayroll: vi.fn(),
+      push: vi.fn(),
     } as any;
 
     mockPayrollExportService.preview.mockReturnValue(
@@ -143,6 +144,83 @@ describe('PayrollExportDialogComponent', () => {
 
       expect(component.alreadyExported).toBe(true);
       expect(component.alreadyExportedDate).toBe('2026-04-01T10:00:00');
+    });
+  });
+
+  describe('INTECT mode', () => {
+    const pushResult = {
+      sent: 1, updated: 0, deleted: 0, unchanged: 1, skipped: 1, failed: 0,
+      lines: [
+        { sdkSiteId: 1, workerName: 'Worker One', date: '2026-04-01T00:00:00', payCode: 'NORMAL', hours: 7.5, outcome: 'Sent', reason: null },
+        { sdkSiteId: 1, workerName: 'Worker One', date: '2026-04-02T00:00:00', payCode: 'NORMAL', hours: 7.5, outcome: 'Unchanged', reason: null },
+        { sdkSiteId: 2, workerName: 'Worker Two', date: '2026-04-01T00:00:00', payCode: 'SICK', hours: 7.4, outcome: 'Skipped', reason: 'No INTECT employment matched' },
+      ],
+    };
+
+    async function createIntect() {
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [PayrollExportDialogComponent, TranslateModule.forRoot(), HttpClientTestingModule, ToastrModule.forRoot()],
+        providers: [
+          provideNativeDateAdapter(),
+          { provide: MAT_DIALOG_DATA, useValue: { cutoffDay: 19, payrollSystem: 3 } },
+          { provide: MatDialogRef, useValue: mockDialogRef },
+          { provide: TimePlanningPnPayrollExportService, useValue: mockPayrollExportService },
+        ],
+      }).compileComponents();
+      const f = TestBed.createComponent(PayrollExportDialogComponent);
+      f.detectChanges();
+      return f;
+    }
+
+    it('shows the Send to INTECT button and pushes instead of exporting', async () => {
+      mockPayrollExportService.push.mockReturnValue(of({ success: true, model: pushResult }) as any);
+      const f = await createIntect();
+      const el: HTMLElement = f.nativeElement;
+
+      expect(el.querySelector('#confirmPayrollExportBtn')?.textContent).toContain('Send to INTECT');
+
+      (el.querySelector('#confirmPayrollExportBtn') as HTMLButtonElement).click();
+      f.detectChanges();
+
+      expect(mockPayrollExportService.push).toHaveBeenCalledTimes(1);
+      expect(mockPayrollExportService.exportPayroll).not.toHaveBeenCalled();
+      expect(el.querySelector('#intectPushSummary')).toBeTruthy();
+    });
+
+    it('lists only non-Unchanged lines in the result table', async () => {
+      mockPayrollExportService.push.mockReturnValue(of({ success: true, model: pushResult }) as any);
+      const f = await createIntect();
+      f.componentInstance.onExport();
+      f.detectChanges();
+
+      const rows = (f.nativeElement as HTMLElement).querySelectorAll('.intect-push-line');
+      expect(rows.length).toBe(2);
+      expect(f.componentInstance.pushLines.map(l => l.outcome)).toEqual(['Sent', 'Skipped']);
+      expect((f.nativeElement as HTMLElement).textContent).toContain('No INTECT employment matched');
+    });
+
+    it('does not load the CSV preview', async () => {
+      await createIntect();
+      expect(mockPayrollExportService.preview).not.toHaveBeenCalled();
+    });
+
+    it('closes with true after a push so the plannings refresh', async () => {
+      mockPayrollExportService.push.mockReturnValue(of({ success: true, model: pushResult }) as any);
+      const f = await createIntect();
+      f.componentInstance.onExport();
+      f.componentInstance.onCancel();
+      expect(mockDialogRef.close).toHaveBeenCalledWith(true);
+    });
+  });
+
+  describe('CSV mode', () => {
+    it('keeps the Export button and never calls push', () => {
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('#confirmPayrollExportBtn')?.textContent).toContain('Export to payroll');
+      expect(el.querySelector('#intectPushResult')).toBeNull();
+      expect(mockPayrollExportService.push).not.toHaveBeenCalled();
     });
   });
 

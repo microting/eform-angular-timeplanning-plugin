@@ -74,6 +74,42 @@ public class RebusQueueNamesTests
         Assert.That(offenders, Is.Empty, string.Join(Environment.NewLine, offenders));
     }
 
+    // INTECT error text can echo the response body (R8): it may reach the admin in a push result
+    // but must never be logged. Every log statement in the INTECT/push sources is read up to its
+    // terminating ';' and may not reference an error, reason, message or body value.
+    [Test]
+    public void IntectSources_NeverLogErrorOrBodyText()
+    {
+        var call = new Regex(@"\b(_?logger|Log)\.(Log\w*|Information|Warning|Error|Debug|Trace|Critical)\s*\(");
+        var leak = new Regex(@"\.Error\b|\berror\b|\.Reason\b|\.Message\b|\bBody\b|\bbody\b|ReadAsString");
+        var roots = new[]
+        {
+            Path.Combine(SourceDirectory(), "Infrastructure", "Intect"),
+            Path.Combine(SourceDirectory(), "Infrastructure", "PayrollPush"),
+            Path.Combine(SourceDirectory(), "Services", "IntectPushService")
+        };
+
+        var files = roots.SelectMany(r => Directory.EnumerateFiles(r, "*.cs", SearchOption.AllDirectories)).ToList();
+        Assert.That(files.Select(Path.GetFileName), Does.Contain("IntectPushService.cs"), "the source scan found nothing");
+
+        var offenders = files
+            .SelectMany(f =>
+            {
+                var text = File.ReadAllText(f);
+                return call.Matches(text)
+                    .Select(m =>
+                    {
+                        var end = text.IndexOf(';', m.Index);
+                        return text[m.Index..(end < 0 ? text.Length : end)];
+                    })
+                    .Where(statement => leak.IsMatch(statement))
+                    .Select(statement => $"{Path.GetFileName(f)}: {Regex.Replace(statement, @"\s+", " ")}");
+            })
+            .ToList();
+
+        Assert.That(offenders, Is.Empty, string.Join(Environment.NewLine, offenders));
+    }
+
     private static string SourceDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

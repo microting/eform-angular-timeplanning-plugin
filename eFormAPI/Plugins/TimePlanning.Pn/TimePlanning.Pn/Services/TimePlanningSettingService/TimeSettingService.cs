@@ -28,6 +28,7 @@ using Microting.EformAngularFrontendBase.Infrastructure.Const;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Sentry;
 using TimePlanning.Pn.Infrastructure.Helpers;
+using TimePlanning.Pn.Infrastructure.PayrollPush;
 
 namespace TimePlanning.Pn.Services.TimePlanningSettingService;
 
@@ -1140,7 +1141,8 @@ public class TimeSettingService(
     {
         // Checked here, not only on the controller, so every entry point gets the
         // same rule: users who may edit workers change the time settings, and the
-        // manager role and managing tags are only changed by administrators.
+        // manager role, managing tags and INTECT employment are only changed by
+        // administrators.
         var access = await GetAssignedSiteAccessAsync();
         if (access == AssignedSiteAccess.None)
         {
@@ -1186,6 +1188,14 @@ public class TimeSettingService(
         dbAssignedSite.AutoBreakCalculationActive = site.AutoBreakCalculationActive;
         dbAssignedSite.OverMidnight = site.OverMidnight;
         dbAssignedSite.PayRuleSetId = site.PayRuleSetId;
+        // The INTECT match decides whose payroll the hours land in, so like the manager role
+        // only an administrator changes it.
+        var intectEmploymentChanged = isAdmin
+            && dbAssignedSite.IntectUserEmploymentId != site.IntectUserEmploymentId;
+        if (intectEmploymentChanged)
+        {
+            dbAssignedSite.IntectUserEmploymentId = site.IntectUserEmploymentId;
+        }
 
         dbAssignedSite.StartMonday = site.StartMonday;
         dbAssignedSite.StartTuesday = site.StartTuesday;
@@ -1288,6 +1298,11 @@ public class TimeSettingService(
         }
 
         await dbAssignedSite.Update(dbContext);
+
+        if (intectEmploymentChanged)
+        {
+            await PayrollTransferStatus.MarkPendingMoveAsync(dbContext, dbAssignedSite.SiteId);
+        }
 
         if (site.Resigned != wasResigned)
         {

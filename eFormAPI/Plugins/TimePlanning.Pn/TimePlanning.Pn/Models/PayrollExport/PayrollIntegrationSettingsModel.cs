@@ -10,4 +10,6 @@ public class PayrollIntegrationSettingsModel
     public string ApiSecret { get; set; }
     /// <summary>Output only: true when a secret is stored.</summary>
     public bool HasApiSecret { get; set; }
+    /// <summary>INTECT company to switch to after login; null clears it.</summary>
+    public int? ExternalCompanyId { get; set; }
 }

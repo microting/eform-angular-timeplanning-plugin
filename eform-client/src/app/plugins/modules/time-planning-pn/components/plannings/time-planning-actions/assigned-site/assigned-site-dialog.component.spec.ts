@@ -138,6 +138,49 @@ describe('AssignedSiteDialogComponent', () => {
     });
   });
 
+  describe('INTECT employment (admin only)', () => {
+    // Mirrors the template's *ngIf expressions without detectChanges (see the
+    // editing-policy block below for why the template is not rendered here):
+    //   field:  !data.resigned && (selectCurrentUserIsAdmin$ | async)
+    //   header: !data.resigned && (availablePayRuleSets.length > 0 || (selectCurrentUserIsAdmin$ | async))
+    function createAs(isAdmin: boolean): AssignedSiteDialogComponent {
+      mockStore.select.mockReturnValue(of(isAdmin));
+      const newFixture = TestBed.createComponent(AssignedSiteDialogComponent);
+      const c = newFixture.componentInstance;
+      c.ngOnInit();
+      return c;
+    }
+
+    function adminOf(c: AssignedSiteDialogComponent): boolean {
+      let isAdmin = false;
+      c.selectCurrentUserIsAdmin$.subscribe((v: boolean) => (isAdmin = v));
+      return isAdmin;
+    }
+
+    const isFieldVisible = (c: AssignedSiteDialogComponent) => !c.data.resigned && adminOf(c);
+    const isHeaderVisible = (c: AssignedSiteDialogComponent) =>
+      !c.data.resigned && (c.availablePayRuleSets.length > 0 || adminOf(c));
+
+    it('should initialize intectUserEmploymentId from dialog data', () => {
+      const c = createAs(true);
+      expect(c.assignedSiteForm.get('intectUserEmploymentId')?.value)
+        .toBe((mockAssignedSiteData as any).intectUserEmploymentId ?? null);
+    });
+
+    it('should show the INTECT field and the payroll header to an admin without pay rule sets', () => {
+      const c = createAs(true);
+      expect(c.availablePayRuleSets.length).toBe(0);
+      expect(isFieldVisible(c)).toBe(true);
+      expect(isHeaderVisible(c)).toBe(true);
+    });
+
+    it('should hide the INTECT field and the empty payroll header from a non-admin', () => {
+      const c = createAs(false);
+      expect(isFieldVisible(c)).toBe(false);
+      expect(isHeaderVisible(c)).toBe(false);
+    });
+  });
+
   describe('Time Conversion Utilities', () => {
     describe('padZero', () => {
       it('should pad single digit numbers with zero', () => {

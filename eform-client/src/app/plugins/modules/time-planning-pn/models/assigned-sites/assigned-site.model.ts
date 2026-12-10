@@ -165,4 +165,5 @@ export class AssignedSiteModel {
   isManager: boolean;
   managingTagIds: number[];
   payRuleSetId: number | null;
+  intectUserEmploymentId?: number | null;
 }
