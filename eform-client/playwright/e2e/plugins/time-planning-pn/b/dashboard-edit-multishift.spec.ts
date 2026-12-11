@@ -87,7 +87,14 @@ test.describe('Dashboard — multi-shift (3-5) round-trip regression guard', () 
         { timeout: 30000 });
       await page.locator('#firstColumn3').click();
       await getAssignedSitePromise;
-      await expect(page.locator('mat-dialog-container')).toBeVisible({ timeout: 30000 });
+      const dialog = page.locator('mat-dialog-container');
+      await expect(dialog).toBeVisible({ timeout: 30000 });
+      // Wait out the dialog's open animation: the forced clicks below skip
+      // Playwright's stability check, and when the checkbox is already on
+      // (state left by an earlier spec) the Save click comes at once and lands
+      // where the still-scaling button is not.
+      await expect(dialog).toHaveClass(/\bmdc-dialog--open\b/, { timeout: 10000 });
+      await expect(dialog).not.toHaveClass(/\bmdc-dialog--opening\b/, { timeout: 10000 });
 
       const cb = page.locator(`#${id} input[type="checkbox"]`);
       // expect.toBeAttached() retries continuously and emits a richer error
@@ -105,7 +112,7 @@ test.describe('Dashboard — multi-shift (3-5) round-trip regression guard', () 
       await page.locator('#saveButton').click({ force: true });
       await assignSitePromise;
       await waitForSpinner(page);
-      await expect(page.locator('mat-dialog-container')).toHaveCount(0, { timeout: 15000 });
+      await expect(dialog).toHaveCount(0, { timeout: 15000 });
     }
 
     // Day cell id is `cell{rowIndex}_{colField}` — row 3 matches the worker

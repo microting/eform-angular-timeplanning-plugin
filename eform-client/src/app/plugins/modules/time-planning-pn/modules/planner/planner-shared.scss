@@ -92,33 +92,6 @@
   opacity: 0.6;
 }
 
-// eForm Classic has no `.segmented` rule (it is scoped to theme-workspace), so
-// the same control is drawn here from Classic's own tokens.
-:host-context(body.theme-eform) {
-  .segmented {
-    display: inline-flex;
-    gap: var(--spacing-xs);
-    padding: var(--spacing-xs);
-    border: 1px solid var(--md-outline);
-    border-radius: var(--radius-sm);
-  }
-
-  .segmented-option {
-    padding: var(--spacing-sm) var(--spacing-lg);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--md-on-surface);
-    font: inherit;
-    cursor: pointer;
-
-    &.active {
-      background: var(--md-primary-container);
-      color: var(--md-on-surface);
-    }
-  }
-}
-
 // A worker's initials, as the design's avatar (Main / Ferie / Anmodninger).
 .planner-avatar {
   display: inline-flex;
