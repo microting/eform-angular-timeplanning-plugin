@@ -16,6 +16,12 @@ public static class PayrollAbsenceLines
     public const string Sick = "SICK";
     public const string OtherAbsence = "OTHER_ABSENCE";
 
+    // Payroll codes: the standard INTECT TimeEntryType Identifiers (recorded from INTECT), so absence
+    // maps out of the box; an ExternalReference set on another type still takes precedence.
+    public const string VacationPayrollCode = "VacationHours";
+    public const string SickPayrollCode = "Illness";
+    public const string OtherAbsencePayrollCode = "OtherAbsence";
+
     public static PayrollPayLine? ForRegistration(PlanRegistration registration, int nettoSeconds)
     {
         // Legacy rows carry only PlanHours; PlanHoursInSeconds is 0 there.
@@ -27,14 +33,12 @@ public static class PayrollAbsenceLines
             return null;
         }
 
-        var code = registration.OnVacation ? Vacation
-            : registration.Sick ? Sick
-            : registration.OtherAllowedAbsence ? OtherAbsence
-            : null;
-
-        return code == null
-            ? null
-            : new PayrollPayLine(registration.SdkSitId, registration.Id, registration.Date, code, code,
-                planSeconds);
+        if (registration.OnVacation) return Line(registration, Vacation, VacationPayrollCode, planSeconds);
+        if (registration.Sick) return Line(registration, Sick, SickPayrollCode, planSeconds);
+        if (registration.OtherAllowedAbsence) return Line(registration, OtherAbsence, OtherAbsencePayrollCode, planSeconds);
+        return null;
     }
+
+    private static PayrollPayLine Line(PlanRegistration r, string payCode, string payrollCode, int seconds) =>
+        new(r.SdkSitId, r.Id, r.Date, payCode, payrollCode, seconds);
 }

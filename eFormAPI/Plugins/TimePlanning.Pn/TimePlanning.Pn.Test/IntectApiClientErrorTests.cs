@@ -119,6 +119,9 @@ public class IntectApiClientErrorTests
         await Assert.CatchAsync<OperationCanceledException>(async () => await client.GetEmploymentsAsync(cts.Token));
     }
 
+    [TestCase("{\"Token\":null}")]
+    [TestCase("{\"Token\":42}")]
+    [TestCase("{\"Token\":\"\"}")]
     [TestCase("{\"SignOnToken\":null}")]
     [TestCase("{\"SignOnToken\":{\"Token\":42}}")]
     [TestCase("{\"SignOnToken\":\"abc\"}")]

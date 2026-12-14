@@ -26,18 +26,20 @@ public class AbsencePayLineTests
         AbsenceWithoutPermission = withoutPermission
     };
 
-    [TestCase(true, false, false, "VACATION")]
-    [TestCase(false, true, false, "SICK")]
-    [TestCase(false, false, true, "OTHER_ABSENCE")]
-    [TestCase(true, true, true, "VACATION")]
-    [TestCase(false, true, true, "SICK")]
-    public void AbsenceDayWithoutWork_EmitsOneCodedLine_WithPlannedHours(bool vacation, bool sick, bool other, string code)
+    // PayrollCode is the standard INTECT TimeEntryType Identifier (recorded from INTECT), so absence
+    // maps without the admin setting an ExternalReference.
+    [TestCase(true, false, false, "VACATION", "VacationHours")]
+    [TestCase(false, true, false, "SICK", "Illness")]
+    [TestCase(false, false, true, "OTHER_ABSENCE", "OtherAbsence")]
+    [TestCase(true, true, true, "VACATION", "VacationHours")]
+    [TestCase(false, true, true, "SICK", "Illness")]
+    public void AbsenceDayWithoutWork_EmitsOneCodedLine_WithPlannedHours(bool vacation, bool sick, bool other, string code, string payrollCode)
     {
         var line = PayrollAbsenceLines.ForRegistration(Day(vacation, sick, other), nettoSeconds: 0);
 
         Assert.That(line, Is.Not.Null);
         Assert.That(line!.PayCode, Is.EqualTo(code));
-        Assert.That(line.PayrollCode, Is.EqualTo(code));
+        Assert.That(line.PayrollCode, Is.EqualTo(payrollCode));
         Assert.That(line.HoursInSeconds, Is.EqualTo(7 * 3600 + 1800));
         Assert.That(line.PlanRegistrationId, Is.EqualTo(42));
         Assert.That(line.SdkSiteId, Is.EqualTo(9));
