@@ -136,7 +136,7 @@ public class PayrollPayLineSourceTests : TestBaseSetup
         {
             (worked.Id, "WORK", (string?)"100", 27000),
             (overridden.Id, "WORK", (string?)"100", 21600),
-            (vacation.Id, PayrollAbsenceLines.Vacation, (string?)PayrollAbsenceLines.Vacation, 26640)
+            (vacation.Id, PayrollAbsenceLines.Vacation, (string?)PayrollAbsenceLines.VacationPayrollCode, 26640)
         }));
         Assert.That(lines.All(l => l.SdkSiteId == SiteUid), Is.True);
         Assert.That(removed.WorkflowState, Is.EqualTo(Constants.WorkflowStates.Removed));

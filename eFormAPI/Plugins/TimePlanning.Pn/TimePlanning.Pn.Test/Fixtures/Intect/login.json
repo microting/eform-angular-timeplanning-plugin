@@ -1,7 +1,10 @@
 {
-  "SignOnToken": {
-    "Token": "tok-8f3a1c2d-example",
-    "ExpiresAt": "2026-12-08T10:00:00Z"
-  },
-  "UserId": 42
+  "Token": "tok-8f3a1c2d-example",
+  "RefreshToken": "00000000-0000-0000-0000-000000000000",
+  "CurrentCompany": { "Id": 1234, "Name": "Example ApS", "RequiresTwoFactorAuthentication": false },
+  "CurrentRole": { "Key": "FullAdmin", "Id": 90 },
+  "MustChangePassword": false,
+  "IsFirstLogin": false,
+  "RequiresTwoFactorAuthentication": false,
+  "Id": 42
 }

@@ -20,6 +20,8 @@ namespace TimePlanning.Pn.Infrastructure.Intect;
 /// </summary>
 public sealed class IntectApiClient : IIntectApiClient
 {
+    internal const string UserAgent = "Microting-TimePlanning-Intect/1.0";
+
     // INTECT's wire format is PascalCase, so serialization must not apply any naming policy.
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -184,6 +186,17 @@ public sealed class IntectApiClient : IIntectApiClient
         }
     }
 
+    /// <summary>A non-empty string "Token" property of <paramref name="parent"/>.</summary>
+    private static bool TryGetToken(JsonElement parent, out string? token)
+    {
+        token = parent.ValueKind == JsonValueKind.Object
+                && parent.TryGetProperty("Token", out var t)
+                && t.ValueKind == JsonValueKind.String
+            ? t.GetString()
+            : null;
+        return !string.IsNullOrEmpty(token);
+    }
+
     private async Task<Raw> LoginAsync(CancellationToken ct)
     {
         var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes(_creds.Username + ":" + _creds.Password));
@@ -196,21 +209,33 @@ public sealed class IntectApiClient : IIntectApiClient
         }
 
         string? token = null;
+        var requiresTwoFactor = false;
         try
         {
             using var doc = JsonDocument.Parse(raw.Body);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("SignOnToken", out var sot)
-                && sot.ValueKind == JsonValueKind.Object
-                && sot.TryGetProperty("Token", out var tok)
-                && tok.ValueKind == JsonValueKind.String)
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object)
             {
-                token = tok.GetString();
+                // Recorded from INTECT: top-level "Token"; the Swagger-suggested SignOnToken.Token is still accepted.
+                if (!TryGetToken(root, out token) && root.TryGetProperty("SignOnToken", out var sot))
+                {
+                    TryGetToken(sot, out token);
+                }
+
+                requiresTwoFactor = root.TryGetProperty("RequiresTwoFactorAuthentication", out var tfa)
+                                    && tfa.ValueKind == JsonValueKind.True;
             }
         }
         catch (JsonException)
         {
             // handled below as a missing token
+        }
+
+        // An integration cannot answer an SMS code, and the session is unusable until it is validated.
+        if (requiresTwoFactor)
+        {
+            return new Raw(false, raw.StatusCode, string.Empty,
+                "The INTECT user requires two-factor login; use a user without it");
         }
 
         if (string.IsNullOrEmpty(token))
@@ -238,6 +263,8 @@ public sealed class IntectApiClient : IIntectApiClient
     private async Task<Raw> ExecuteAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var path = request.RequestUri?.ToString() ?? string.Empty;
+        // Cloudflare in front of INTECT rejects requests without a User-Agent (403, error 1010).
+        request.Headers.UserAgent.ParseAdd(UserAgent);
         try
         {
             using var response = await _http.SendAsync(request, ct);

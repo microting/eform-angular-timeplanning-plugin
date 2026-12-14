@@ -47,6 +47,62 @@ public class IntectApiClientTests
     }
 
     [Test]
+    public async Task Login_ReadsTopLevelToken_AsRecordedFromIntect()
+    {
+        var (client, stub) = Build();
+        stub.Enqueue(StubHttpMessageHandler.Json(200, "login.json"))
+            .Enqueue(StubHttpMessageHandler.Json(200, "employments.json"));
+
+        var result = await client.GetEmploymentsAsync();
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(stub.Requests[1].Headers["Authorization"], Is.EqualTo("Token " + Token));
+    }
+
+    [Test]
+    public async Task Login_LegacySignOnTokenShape_StillAccepted()
+    {
+        var (client, stub) = Build();
+        stub.Enqueue(StubHttpMessageHandler.Json(200, "{\"SignOnToken\":{\"Token\":\"" + Token + "\"}}"))
+            .Enqueue(StubHttpMessageHandler.Json(200, "employments.json"));
+
+        var result = await client.GetEmploymentsAsync();
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(stub.Requests[1].Headers["Authorization"], Is.EqualTo("Token " + Token));
+    }
+
+    [Test]
+    public async Task Login_RequiresTwoFactor_FailsWithoutFurtherRequests()
+    {
+        var (client, stub) = Build();
+        stub.Enqueue(StubHttpMessageHandler.Json(200,
+            "{\"Token\":\"" + Token + "\",\"RequiresTwoFactorAuthentication\":true}"));
+
+        var result = await client.GetEmploymentsAsync();
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Error, Is.EqualTo("The INTECT user requires two-factor login; use a user without it"));
+        Assert.That(stub.Requests.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task EveryRequest_SendsAUserAgent()
+    {
+        // Cloudflare in front of INTECT answers 403 (error 1010) to requests without a User-Agent.
+        var (client, stub) = Build(companyId: 1234);
+        stub.Enqueue(StubHttpMessageHandler.Json(200, "login.json"))
+            .Enqueue(StubHttpMessageHandler.Json(200, "{}"))
+            .Enqueue(StubHttpMessageHandler.Json(200, "employments.json"));
+
+        await client.GetEmploymentsAsync();
+
+        Assert.That(stub.Requests.Count, Is.EqualTo(3));
+        Assert.That(stub.Requests.Select(r => r.Headers.GetValueOrDefault("User-Agent")),
+            Is.All.EqualTo("Microting-TimePlanning-Intect/1.0"));
+    }
+
+    [Test]
     public async Task Login_PasswordWithColonAndDanishLetters_EncodesUtf8()
     {
         var (client, stub) = Build(password: "a:æø");
@@ -88,8 +144,11 @@ public class IntectApiClientTests
         var result = await client.GetTimeEntryTypesAsync();
 
         Assert.That(stub.Requests[1].Path, Is.EqualTo("/api/timeentrytypes"));
-        Assert.That(result.Value!.Count, Is.EqualTo(2));
-        Assert.That(result.Value[1].Identifier, Is.EqualTo("OT50"));
+        // Recorded INTECT shape: standard types carry an Identifier and no ExternalReference.
+        Assert.That(result.Value!.Count, Is.EqualTo(6));
+        Assert.That(result.Value[2].Identifier, Is.EqualTo("Illness"));
+        Assert.That(result.Value[2].ExternalReference, Is.Null);
+        Assert.That(result.Value[5].ExternalReference, Is.EqualTo("100"));
     }
 
     [Test]
@@ -164,7 +223,7 @@ public class IntectApiClientTests
 
         Assert.That(stub.Requests[1].Path, Is.EqualTo("/api/staticdata/UnitType"));
         Assert.That(result.Success, Is.True);
-        Assert.That(result.Value, Is.EqualTo(7));
+        Assert.That(result.Value, Is.EqualTo(2), "recorded INTECT: Hours is Id 2");
     }
 
     [Test]
