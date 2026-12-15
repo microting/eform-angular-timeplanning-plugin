@@ -952,6 +952,43 @@ CREATE TABLE `FieldVersions` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `FieldValues`
+--
+
+DROP TABLE IF EXISTS `FieldValues`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `FieldValues` (
+  `Id` int(11) NOT NULL AUTO_INCREMENT,
+  `WorkflowState` varchar(255) DEFAULT NULL,
+  `Version` int(11) DEFAULT NULL,
+  `CreatedAt` datetime(6) DEFAULT NULL,
+  `UpdatedAt` datetime(6) DEFAULT NULL,
+  `DoneAt` datetime(6) DEFAULT NULL,
+  `Date` datetime(6) DEFAULT NULL,
+  `WorkerId` int(11) DEFAULT NULL,
+  `CaseId` int(11) DEFAULT NULL,
+  `FieldId` int(11) DEFAULT NULL,
+  `CheckListId` int(11) DEFAULT NULL,
+  `CheckListDuplicateId` int(11) DEFAULT NULL,
+  `UploadedDataId` int(11) DEFAULT NULL,
+  `Value` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `Latitude` varchar(255) DEFAULT NULL,
+  `Longitude` varchar(255) DEFAULT NULL,
+  `Altitude` varchar(255) DEFAULT NULL,
+  `Heading` varchar(255) DEFAULT NULL,
+  `Accuracy` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`Id`),
+  KEY `IX_field_values_check_list_id` (`CheckListId`),
+  KEY `IX_field_values_field_id` (`FieldId`),
+  KEY `IX_field_values_uploaded_data_id` (`UploadedDataId`),
+  KEY `IX_field_values_user_id` (`WorkerId`),
+  KEY `IX_field_values_UploadedDataId` (`UploadedDataId`),
+  CONSTRAINT `FK_field_values_uploaded_datas_UploadedDataId` FOREIGN KEY (`UploadedDataId`) REFERENCES `UploadedDatas` (`Id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `Fields`
 --
 
