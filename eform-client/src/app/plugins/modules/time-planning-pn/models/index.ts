@@ -13,3 +13,4 @@ export * from './pay-rule-sets';
 export * from './pay-day-type-rules';
 export * from './pay-tier-rules';
 export * from './pay-time-band-rules';
+export * from './payroll';

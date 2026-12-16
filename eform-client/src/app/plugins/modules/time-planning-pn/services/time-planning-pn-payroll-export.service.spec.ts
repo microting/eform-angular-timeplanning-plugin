@@ -88,4 +88,41 @@ describe('TimePlanningPnPayrollExportService', () => {
       req.flush(new Blob());
     });
   });
+  describe('intect', () => {
+    it('push posts the period to payroll/push', async () => {
+      const mockResponse = { success: true, model: { sent: 1, lines: [] } };
+      mockApiBaseService.post.mockReturnValue(of(mockResponse as any));
+
+      const result = await firstValueFrom(service.push('2026-03-20', '2026-04-19'));
+      expect(result).toEqual(mockResponse as any);
+      expect(mockApiBaseService.post).toHaveBeenCalledWith(
+        'api/time-planning-pn/payroll/push',
+        { periodStart: '2026-03-20', periodEnd: '2026-04-19' }
+      );
+    });
+
+    it('testIntectConnection gets payroll/intect/test-connection', async () => {
+      mockApiBaseService.get.mockReturnValue(of({ success: true } as any));
+
+      await firstValueFrom(service.testIntectConnection());
+      expect(mockApiBaseService.get).toHaveBeenCalledWith('api/time-planning-pn/payroll/intect/test-connection');
+    });
+
+    it('getIntectEmployeeMatches gets payroll/intect/employee-matches', async () => {
+      mockApiBaseService.get.mockReturnValue(of({ success: true, model: [] } as any));
+
+      await firstValueFrom(service.getIntectEmployeeMatches());
+      expect(mockApiBaseService.get).toHaveBeenCalledWith('api/time-planning-pn/payroll/intect/employee-matches');
+    });
+
+    it('updateIntectEmployeeMatches puts the listed rows', async () => {
+      mockApiBaseService.put.mockReturnValue(of({ success: true } as any));
+      const rows = [{ sdkSiteId: 7, userEmploymentId: 42 }, { sdkSiteId: 8, userEmploymentId: null }];
+
+      await firstValueFrom(service.updateIntectEmployeeMatches(rows));
+      expect(mockApiBaseService.put).toHaveBeenCalledWith(
+        'api/time-planning-pn/payroll/intect/employee-matches', rows
+      );
+    });
+  });
 });

@@ -1,0 +1,62 @@
+<h2 mat-dialog-title>{{ 'Match employees with INTECT' | translate }}</h2>
+
+<mat-dialog-content>
+  <div *ngIf="loading" class="text-center p-3">{{ 'Loading...' | translate }}</div>
+
+  <div *ngIf="!loading && rows.length === 0" class="alert alert-info">
+    {{ 'No workers to match' | translate }}
+  </div>
+
+  <table *ngIf="!loading && rows.length > 0" class="table" id="intectMatchTable">
+    <thead>
+      <tr>
+        <th>{{ 'Worker' | translate }}</th>
+        <th>{{ 'INTECT employment' | translate }}</th>
+        <th></th>
+        <th>{{ 'Confirm' | translate }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let row of rows" [attr.data-site-id]="row.match.sdkSiteId" class="intect-match-row">
+        <td>{{ row.match.workerName }}</td>
+        <td>
+          <mtx-select
+            class="intect-match-select"
+            [items]="row.match.options"
+            bindLabel="fullName"
+            bindValue="userEmploymentId"
+            [clearable]="true"
+            [placeholder]="'Select employment' | translate"
+            [(ngModel)]="row.selected"
+            (change)="onSelectionChange(row)">
+          </mtx-select>
+        </td>
+        <td>
+          <span *ngIf="row.match.ambiguous" class="badge badge-warning intect-ambiguous-badge">
+            {{ 'Ambiguous' | translate }}
+          </span>
+        </td>
+        <td>
+          <mat-checkbox
+            class="intect-confirm-checkbox"
+            [(ngModel)]="row.confirmed"
+            [disabled]="row.selected === row.match.currentUserEmploymentId">
+          </mat-checkbox>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button class="btn-cancel" id="cancelIntectMatchBtn" (click)="onCancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button
+    class="btn-primary btn-primary--icon-left"
+    id="saveIntectMatchBtn"
+    [disabled]="loading || saving || changedRows.length === 0"
+    (click)="onSave()">
+    {{ 'Save' | translate }}
+  </button>
+</mat-dialog-actions>

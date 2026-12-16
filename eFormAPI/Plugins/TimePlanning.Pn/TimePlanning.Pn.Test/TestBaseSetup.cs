@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 using DotNet.Testcontainers.Containers;
 using eFormCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microting.eForm.Infrastructure;
 using Microting.eForm.Infrastructure.Data.Entities;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -88,7 +90,10 @@ public abstract class TestBaseSetup
         var file = Path.Combine("SQL", "420_SDK.sql");
         var rawSql = File.ReadAllText(file);
 
-        microtingDbContext.Database.EnsureCreated();
+        // 420_SDK.sql is a full dump: start from an empty database and let Migrate() take it
+        // forward. Tables left from newer migrations would make that migration fail.
+        microtingDbContext.Database.EnsureDeleted();
+        microtingDbContext.GetService<IRelationalDatabaseCreator>().Create();
         microtingDbContext.Database.ExecuteSqlRaw(rawSql);
         microtingDbContext.Database.Migrate();
 

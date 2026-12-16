@@ -2,8 +2,14 @@ import {Component, OnDestroy, OnInit,
   inject
 } from '@angular/core';
 import {Subscription} from 'rxjs';
-import {TimePlanningPnSettingsService} from '../../../services';
-import {TimePlanningSettingsModel} from '../../../models';
+import {TimePlanningPnPayrollExportService, TimePlanningPnSettingsService} from '../../../services';
+import {
+  INTECT_PRODUCTION_URL, INTECT_TEST_URL, PAYROLL_SYSTEM_INTECT,
+  PayrollIntegrationSettingsModel, TimePlanningSettingsModel
+} from '../../../models';
+import {MatDialog} from '@angular/material/dialog';
+import {ToastrService} from 'ngx-toastr';
+import {IntectEmployeeMatchDialogComponent} from '../../plannings/time-planning-actions/intect-employee-match/intect-employee-match-dialog.component';
 import {selectCurrentUserIsFirstUser} from 'src/app/state';
 import {Store} from '@ngrx/store';
 import {NgIf, NgFor} from '@angular/common';
@@ -15,30 +21,62 @@ import {MatFormField, MatLabel} from '@angular/material/form-field';
 import {MatInput} from '@angular/material/input';
 import {MtxSelect} from '@ng-matero/extensions/select';
 import {MatSlideToggle} from '@angular/material/slide-toggle';
+import {MatTooltip} from '@angular/material/tooltip';
 import {NgxMaterialTimepickerModule} from 'ngx-material-timepicker';
 import {EformNewSubheaderComponent} from 'src/app/common/modules/eform-shared/components';
 
 @Component({
     selector: 'app-time-planning-settings',
-    imports: [NgIf, NgFor, FormsModule, TranslatePipe, MatButton, MatCard, MatCardContent, MatCardHeader, MatFormField, MatLabel, MatInput, MtxSelect, MatSlideToggle, NgxMaterialTimepickerModule, EformNewSubheaderComponent],
+    imports: [NgIf, NgFor, FormsModule, TranslatePipe, MatButton, MatCard, MatCardContent, MatCardHeader, MatFormField, MatLabel, MatInput, MtxSelect, MatSlideToggle, MatTooltip, NgxMaterialTimepickerModule, EformNewSubheaderComponent],
     templateUrl: './time-planning-settings.component.html',
     styleUrls: ['./time-planning-settings.component.scss'],
 })
 export class TimePlanningSettingsComponent implements OnInit, OnDestroy {
   private timePlanningPnSettingsService = inject(TimePlanningPnSettingsService);
   private store = inject(Store);
+  private payrollExportService = inject(TimePlanningPnPayrollExportService);
+  private dialog = inject(MatDialog);
+  private toastrService = inject(ToastrService);
 
   getSettings$: Subscription;
   settingsModel: TimePlanningSettingsModel = new TimePlanningSettingsModel();
   previousData: TimePlanningSettingsModel = new TimePlanningSettingsModel();
   public selectCurrentUserIsFirstUser$ = this.store.select(selectCurrentUserIsFirstUser);
 
-  payrollSettings: { payrollSystem: number; cutoffDay: number } = { payrollSystem: 0, cutoffDay: 19 };
+  payrollSettings: PayrollIntegrationSettingsModel = { payrollSystem: 0, cutoffDay: 19 };
   payrollSystemOptions = [
     { value: 0, label: 'None' },
     { value: 1, label: 'DanLøn' },
-    { value: 2, label: 'DataLøn' }
+    { value: 2, label: 'DataLøn' },
+    { value: PAYROLL_SYSTEM_INTECT, label: 'INTECT' }
   ];
+  intectEnvironmentOptions = [
+    { value: INTECT_TEST_URL, label: 'Test' },
+    { value: INTECT_PRODUCTION_URL, label: 'Production' }
+  ];
+  testingConnection = false;
+  /** Snapshot of the payroll settings as last loaded from the server. */
+  private savedPayrollSettings = '';
+
+  get isIntect(): boolean {
+    return this.payrollSettings.payrollSystem === PAYROLL_SYSTEM_INTECT;
+  }
+
+  /** Test connection uses the stored settings, so it is only offered when nothing is unsaved. */
+  get payrollSettingsDirty(): boolean {
+    return !!this.payrollSettings.apiSecret || this.payrollSnapshot() !== this.savedPayrollSettings;
+  }
+
+  private payrollSnapshot(): string {
+    const {payrollSystem, cutoffDay, apiBaseUrl, apiKey, externalCompanyId} = this.payrollSettings;
+    return JSON.stringify({
+      payrollSystem,
+      cutoffDay,
+      apiBaseUrl: apiBaseUrl ?? null,
+      apiKey: apiKey ?? null,
+      externalCompanyId: externalCompanyId ?? null,
+    });
+  }
 
   
 
@@ -103,8 +141,33 @@ export class TimePlanningSettingsComponent implements OnInit, OnDestroy {
   getPayrollSettings() {
     this.timePlanningPnSettingsService.getPayrollSettings().subscribe((data) => {
       if (data && data.success && data.model) {
-        this.payrollSettings = data.model;
+        this.payrollSettings = { ...data.model, apiSecret: '' };
+        this.savedPayrollSettings = this.payrollSnapshot();
       }
+    });
+  }
+
+  testIntectConnection() {
+    this.testingConnection = true;
+    this.payrollExportService.testIntectConnection().subscribe({
+      next: (result) => {
+        this.testingConnection = false;
+        if (result && result.success) {
+          this.toastrService.success(result.message);
+        } else {
+          this.toastrService.error(result?.message);
+        }
+      },
+      error: () => {
+        this.testingConnection = false;
+      }
+    });
+  }
+
+  openIntectMatchDialog() {
+    this.dialog.open(IntectEmployeeMatchDialogComponent, {
+      width: '900px',
+      maxWidth: '95vw',
     });
   }
 

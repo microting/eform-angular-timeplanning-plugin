@@ -1,0 +1,4 @@
+[
+  { "UserEmploymentId": 1001, "FullName": "Anna Example", "ExternalReference": "E-1001", "IsActive": true },
+  { "UserEmploymentId": 1002, "FullName": "Bo Eksempel", "ExternalReference": null, "IsActive": false }
+]

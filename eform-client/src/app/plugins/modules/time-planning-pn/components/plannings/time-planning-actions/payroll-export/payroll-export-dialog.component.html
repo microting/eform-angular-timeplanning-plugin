@@ -1,4 +1,4 @@
-<h2 mat-dialog-title>{{ 'Export payroll period' | translate }}</h2>
+<h2 mat-dialog-title>{{ (isIntect ? 'Send payroll period to INTECT' : 'Export payroll period') | translate }}</h2>
 
 <mat-dialog-content>
   <div class="row">
@@ -37,6 +37,39 @@
     <mat-icon>info</mat-icon>
     {{ 'No payroll codes configured' | translate }}
   </div>
+
+  <div *ngIf="isIntect && pushResult" class="mt-3" id="intectPushResult">
+    <p id="intectPushSummary">
+      {{ 'Sent' | translate }}: {{ pushResult.sent }},
+      {{ 'Updated' | translate }}: {{ pushResult.updated }},
+      {{ 'Deleted' | translate }}: {{ pushResult.deleted }},
+      {{ 'Unchanged' | translate }}: {{ pushResult.unchanged }},
+      {{ 'Skipped' | translate }}: {{ pushResult.skipped }},
+      {{ 'Failed' | translate }}: {{ pushResult.failed }}
+    </p>
+    <table *ngIf="pushLines.length > 0" class="table" id="intectPushLines">
+      <thead>
+        <tr>
+          <th>{{ 'Worker' | translate }}</th>
+          <th>{{ 'Date' | translate }}</th>
+          <th>{{ 'Payroll code' | translate }}</th>
+          <th>{{ 'Hours' | translate }}</th>
+          <th>{{ 'Result' | translate }}</th>
+          <th>{{ 'Reason' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let line of pushLines" class="intect-push-line">
+          <td>{{ line.workerName }}</td>
+          <td>{{ line.date | date: 'yyyy-MM-dd' }}</td>
+          <td>{{ line.payCode }}</td>
+          <td>{{ line.hours }}</td>
+          <td>{{ line.outcome }}</td>
+          <td>{{ line.reason }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
@@ -44,14 +77,19 @@
     class="btn-cancel"
     id="cancelPayrollExportBtn"
     (click)="onCancel()">
-    {{ 'Cancel' | translate }}
+    {{ (pushResult ? 'Close' : 'Cancel') | translate }}
   </button>
   <button
     class="btn-primary btn-primary--icon-left"
     id="confirmPayrollExportBtn"
     [disabled]="loading || exporting"
     (click)="onExport()">
-    <span *ngIf="!alreadyExported">{{ 'Export to payroll' | translate }}</span>
-    <span *ngIf="alreadyExported">{{ 'Export anyway' | translate }}</span>
+    <ng-container *ngIf="isIntect">
+      <span>{{ 'Send to INTECT' | translate }}</span>
+    </ng-container>
+    <ng-container *ngIf="!isIntect">
+      <span *ngIf="!alreadyExported">{{ 'Export to payroll' | translate }}</span>
+      <span *ngIf="alreadyExported">{{ 'Export anyway' | translate }}</span>
+    </ng-container>
   </button>
 </mat-dialog-actions>

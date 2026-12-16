@@ -1,0 +1,3 @@
+[
+  { "Id": 9001, "UserEmploymentId": 1001, "EntryDate": "2026-12-01T00:00:00", "TimeEntryTypeId": 11, "Units": 7.5, "UnitTypeId": 7, "ExternalIdentifier": "tp-17-NORMAL", "Description": null }
+]

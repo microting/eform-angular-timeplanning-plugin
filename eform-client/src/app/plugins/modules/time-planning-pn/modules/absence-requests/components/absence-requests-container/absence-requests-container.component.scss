@@ -2,8 +2,8 @@
 // between the Inbox and "My requests" views.
 //
 // .btn-secondary alone gives plain <button> elements the browser-default
-// `border: 2px outset black` in both workspace and classic themes (no
-// `--icon-left` variant fires the proper outlined styles), and the prior
+// `border: 2px outset black` under theme-workspace
+// (no `--icon-left` variant fires the proper outlined styles), and the prior
 // .active rule referenced an undefined `--primary-color` token. Override
 // both with explicit outlined/filled states pinned to the canonical
 // `--mdc-theme-primary` token used by .btn-primary across the app.

@@ -24,6 +24,7 @@ SOFTWARE.
 
 namespace TimePlanning.Pn.Services.RebusService;
 
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Castle.MicroKernel.Registration;
 using Castle.Windsor;
@@ -49,10 +50,11 @@ public class RebusService : IRebusService
     public async Task Start(string connectionString, string rabbitMqUser, string rabbitMqPassword, string rabbitMqHost)
     {
         _connectionString = connectionString;
+        var dbPrefix = Regex.Match(_connectionString, @"Database=(\d*)_").Groups[1].Value;
         _container = new WindsorContainer();
         _container.Install(
             new RebusHandlerInstaller()
-            , new RebusInstaller(connectionString, 1, 1, rabbitMqUser, rabbitMqPassword, rabbitMqHost)
+            , new RebusInstaller(dbPrefix, connectionString, 1, 1, rabbitMqUser, rabbitMqPassword, rabbitMqHost)
         );
 
         Core _core = await _coreHelper.GetCore();

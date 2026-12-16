@@ -198,6 +198,7 @@ export class AssignedSiteDialogComponent implements DoCheck, OnInit {
       isManager: new FormControl(this.data.isManager ?? false),
       managingTagIds: new FormControl(this.data.managingTagIds ?? []),
       payRuleSetId: new FormControl(this.data.payRuleSetId ?? null),
+      intectUserEmploymentId: new FormControl(this.data.intectUserEmploymentId ?? null),
       planHours: this.fb.group(planHoursGroup),
       autoBreakSettings: this.fb.group(autoBreakGroup),
       firstShift: this.fb.group(firstShiftGroup),

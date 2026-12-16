@@ -30,6 +30,7 @@ using Castle.MicroKernel.SubSystems.Configuration;
 using Castle.Windsor;
 using Rebus.Config;
 using Rebus.Logging;
+using Rebus.Retry.Simple;
 
 public class RebusInstaller : IWindsorInstaller
 {
@@ -39,8 +40,9 @@ public class RebusInstaller : IWindsorInstaller
     private readonly string _rabbitMqUser;
     private readonly string _rabbitMqPassword;
     private readonly string _rabbitMqHost;
+    private readonly string _customerNo;
 
-    public RebusInstaller(string connectionString, int maxParallelism, int numberOfWorkers, string rabbitMqUser, string rabbitMqPassword, string rabbitMqHost)
+    public RebusInstaller(string customerNo, string connectionString, int maxParallelism, int numberOfWorkers, string rabbitMqUser, string rabbitMqPassword, string rabbitMqHost)
     {
         if (string.IsNullOrEmpty(connectionString)) throw new ArgumentNullException(nameof(connectionString));
         _connectionString = connectionString;
@@ -49,18 +51,22 @@ public class RebusInstaller : IWindsorInstaller
         _rabbitMqHost = rabbitMqHost;
         _rabbitMqUser = rabbitMqUser;
         _rabbitMqPassword = rabbitMqPassword;
+        _customerNo = customerNo;
     }
 
     public void Install(IWindsorContainer container, IConfigurationStore store)
     {
         Configure.With(new CastleWindsorContainerAdapter(container))
             .Logging(l => l.ColoredConsole(LogLevel.Info))
-            .Transport(t => t.UseRabbitMq($"amqp://{_rabbitMqUser}:{_rabbitMqPassword}@{_rabbitMqHost}", "eform-angular-time-planning-plugin"))
-            .Options(o =>
-            {
-                o.SetMaxParallelism(_maxParallelism);
-                o.SetNumberOfWorkers(_numberOfWorkers);
-            })
+            .Transport(t => t.UseRabbitMq($"amqp://{_rabbitMqUser}:{_rabbitMqPassword}@{_rabbitMqHost}", RebusQueueNames.InputQueue(_customerNo)))
+            .Options(o => ConfigureOptions(o, _customerNo, _maxParallelism, _numberOfWorkers))
             .Start();
+    }
+
+    public static void ConfigureOptions(OptionsConfigurer o, string customerNo, int maxParallelism, int numberOfWorkers)
+    {
+        o.RetryStrategy(errorQueueName: RebusQueueNames.ErrorQueue(customerNo));
+        o.SetMaxParallelism(maxParallelism);
+        o.SetNumberOfWorkers(numberOfWorkers);
     }
 }

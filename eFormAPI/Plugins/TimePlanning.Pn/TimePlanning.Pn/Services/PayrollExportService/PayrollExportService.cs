@@ -248,7 +248,10 @@ public class PayrollExportService : IPayrollExportService
                 CutoffDay = settings?.CutoffDay ?? 19,
                 ApiBaseUrl = settings?.ApiBaseUrl,
                 ApiKey = settings?.ApiKey,
-                ApiSecret = settings?.ApiSecret
+                // The secret is write-only: never echo it back, only say whether one is stored.
+                ApiSecret = null,
+                HasApiSecret = !string.IsNullOrEmpty(settings?.ApiSecret),
+                ExternalCompanyId = settings?.ExternalCompanyId
             };
 
             return new OperationDataResult<PayrollIntegrationSettingsModel>(true, model);
@@ -282,7 +285,8 @@ public class PayrollExportService : IPayrollExportService
                     CutoffDay = model.CutoffDay,
                     ApiBaseUrl = model.ApiBaseUrl,
                     ApiKey = model.ApiKey,
-                    ApiSecret = model.ApiSecret
+                    ApiSecret = string.IsNullOrEmpty(model.ApiSecret) ? null : model.ApiSecret,
+                    ExternalCompanyId = model.ExternalCompanyId
                 };
                 await settings.Create(_dbContext);
             }
@@ -290,9 +294,12 @@ public class PayrollExportService : IPayrollExportService
             {
                 settings.PayrollSystem = model.PayrollSystem;
                 settings.CutoffDay = model.CutoffDay;
-                settings.ApiBaseUrl = model.ApiBaseUrl;
-                settings.ApiKey = model.ApiKey;
-                settings.ApiSecret = model.ApiSecret;
+                // null keeps the stored value; a blank ApiSecret also keeps it.
+                if (model.ApiBaseUrl != null) settings.ApiBaseUrl = model.ApiBaseUrl;
+                if (model.ApiKey != null) settings.ApiKey = model.ApiKey;
+                if (!string.IsNullOrEmpty(model.ApiSecret)) settings.ApiSecret = model.ApiSecret;
+                // Unlike the credentials above, null clears the company id (the contract's "null clears").
+                settings.ExternalCompanyId = model.ExternalCompanyId;
                 await settings.Update(_dbContext);
             }
 

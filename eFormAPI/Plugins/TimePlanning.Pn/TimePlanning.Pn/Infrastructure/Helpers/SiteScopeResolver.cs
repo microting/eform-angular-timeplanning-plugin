@@ -136,6 +136,15 @@ public static class SiteScopeResolver
     /// </summary>
     public static readonly string DelegatedLoginProvider = "my.microting.com/delegated";
 
+    /// <summary>
+    /// Whether the user is a delegated principal (partner advisor federated from my.microting.com):
+    /// an ACTIVE user with a UserLogins row for the delegated provider. The row is the marker,
+    /// not the e-mail domain (spoofable) and not a null PasswordHash (ordinary accounts have none).
+    /// </summary>
+    public static Task<bool> IsDelegatedPrincipalAsync(BaseDbContext baseDbContext, int userId) =>
+        baseDbContext.Users.AnyAsync(u => u.Id == userId && u.IsActive
+            && baseDbContext.UserLogins.Any(l => l.UserId == userId && l.LoginProvider == DelegatedLoginProvider));
+
     /// <param name="assignedSites">Every non-removed AssignedSite — the pool to
     /// narrow. The manager branch narrows this list; the restricted branch
     /// reports its site instead, because the callers apply it differently.</param>
@@ -211,14 +220,8 @@ public static class SiteScopeResolver
         // Sentry a message on EVERY request. Returning above it is what stops
         // both, so this check must stay ahead of it.
         //
-        // The marker is the UserLogins row, exactly as the host's own
-        // UserManagerLockoutExtensions.IsDelegatedPrincipalAsync decides it.
-        // Deliberately NOT the email domain (spoofable, and merely a convention)
-        // and NOT a null PasswordHash (plenty of ordinary accounts have none —
-        // the host already had to fix that same over-broad assumption once).
-        var isDelegatedPrincipal = await baseDbContext.UserLogins
-            .AnyAsync(x => x.UserId == currentUser.Id
-                           && x.LoginProvider == DelegatedLoginProvider)
+        // See IsDelegatedPrincipalAsync for what marks a caller as delegated.
+        var isDelegatedPrincipal = await IsDelegatedPrincipalAsync(baseDbContext, currentUser.Id)
             .ConfigureAwait(false);
         if (isDelegatedPrincipal)
         {

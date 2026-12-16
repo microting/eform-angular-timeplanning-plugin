@@ -50,6 +50,9 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 namespace TimePlanning.Pn;
 
 using System;
+using TimePlanning.Pn.Infrastructure.Intect;
+using TimePlanning.Pn.Infrastructure.PayrollPush;
+using TimePlanning.Pn.Services.IntectPushService;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -121,6 +124,10 @@ public class EformTimePlanningPlugin : IEformPlugin
         services.AddTransient<IReconciliationSummaryService, ReconciliationSummaryService>();
         services.AddTransient<IDeviceTokenService, DeviceTokenService>();
         services.AddScoped<IPushNotificationService, PushNotificationService>();
+        services.AddHttpClient("intect", c => c.Timeout = TimeSpan.FromSeconds(60));
+        services.AddSingleton<IIntectApiClientFactory, IntectApiClientFactory>();
+        services.AddTransient<IPayrollPayLineSource, PayrollPayLineSource>();
+        services.AddTransient<IIntectPushService, IntectPushService>();
         services.AddControllers();
     }
 

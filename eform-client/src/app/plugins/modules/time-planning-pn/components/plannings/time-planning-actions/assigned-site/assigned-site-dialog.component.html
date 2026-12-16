@@ -6,8 +6,9 @@
   >
     <mat-tab label="{{'General' | translate }}" >
 
-      <!-- ========= Payroll rules (hidden when no pay rule sets exist) ========= -->
-      <h3 class="section-header" *ngIf="!data.resigned && availablePayRuleSets.length > 0">{{ 'Payroll rules' | translate }}</h3>
+      <!-- ========= Payroll rules (pay rule sets when any exist; INTECT employment for admins) ========= -->
+      <h3 class="section-header"
+          *ngIf="!data.resigned && (availablePayRuleSets.length > 0 || (selectCurrentUserIsAdmin$ | async))">{{ 'Payroll rules' | translate }}</h3>
 
       <div class="d-flex flex-row align-items-center pay-rule-set-row" *ngIf="!data.resigned && availablePayRuleSets.length > 0">
         <mat-form-field class="p-1 flex-grow-1">
@@ -32,6 +33,20 @@
           (click)="openPayRuleSetView()">
           <mat-icon>visibility</mat-icon>
         </button>
+      </div>
+
+      <!-- Admin only: the server ignores this field for other users. -->
+      <div class="d-flex flex-row align-items-center" *ngIf="!data.resigned && (selectCurrentUserIsAdmin$ | async)">
+        <mat-form-field class="p-1 flex-grow-1">
+          <mat-label>{{ 'INTECT employment id' | translate }}</mat-label>
+          <input
+            matInput
+            type="number"
+            min="1"
+            id="intectUserEmploymentId"
+            formControlName="intectUserEmploymentId">
+          <mat-hint>{{ 'Only used when the payroll system is INTECT' | translate }}</mat-hint>
+        </mat-form-field>
       </div>
 
       <!-- ========= Break calculation ========= -->

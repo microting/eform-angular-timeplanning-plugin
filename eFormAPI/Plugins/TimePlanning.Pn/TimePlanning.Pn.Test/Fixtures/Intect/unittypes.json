@@ -1,0 +1,9 @@
+[
+  { "Id": 1, "Key": "Days", "Name": "Dage" },
+  { "Id": 2, "Key": "Hours", "Name": "Timer" },
+  { "Id": 3, "Key": "Pieces", "Name": "Stk." },
+  { "Id": 4, "Key": "Kilometers", "Name": "Kilometer" },
+  { "Id": 5, "Key": "Money", "Name": "Beløb" },
+  { "Id": 6, "Key": "Percent", "Name": "Procent" },
+  { "Id": 7, "Key": "Weeks", "Name": "Uger" }
+]

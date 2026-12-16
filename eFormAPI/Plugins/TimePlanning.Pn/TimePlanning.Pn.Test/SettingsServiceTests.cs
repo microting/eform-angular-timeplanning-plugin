@@ -1453,6 +1453,61 @@ public class SettingsServiceTests : TestBaseSetup
     }
 
     [Test]
+    public async Task UpdateAssignedSite_WorkerEditor_KeepsStoredIntectEmployment()
+    {
+        var assignedSite = await CreateSiteAsync(siteId: 47);
+        assignedSite.IntectUserEmploymentId = 1001;
+        await assignedSite.Update(TimePlanningPnDbContext);
+        var user = await SignInAsNonAdminAsync("worker.editor3@example.com");
+        await AddToSecurityGroupAsync(user, "Example editors", AuthConsts.EformClaims.DeviceUsersClaims.Update);
+
+        var request = RequestFor(assignedSite, isManager: false, managingTagIds: []);
+        request.IntectUserEmploymentId = 2002;
+        var result = await _settingsService.UpdateAssignedSite(request);
+
+        Assert.That(result.Success, Is.True);
+        var stored = await LoadStoredSiteAsync(assignedSite.Id);
+        Assert.That(stored.IntectUserEmploymentId, Is.EqualTo(1001));
+        Assert.That(stored.UseOnlyPlanHours, Is.True, "the other settings are still saved");
+    }
+
+    [Test]
+    public async Task UpdateAssignedSite_Admin_ChangedIntectEmployment_MarksSentLinesPendingMove()
+    {
+        var assignedSite = await CreateSiteAsync(siteId: 48);
+        assignedSite.IntectUserEmploymentId = 1001;
+        await assignedSite.Update(TimePlanningPnDbContext);
+        var registration = new PlanRegistration
+        {
+            SdkSitId = 48, Date = new DateTime(2026, 12, 1), CreatedByUserId = 1, UpdatedByUserId = 1
+        };
+        await registration.Create(TimePlanningPnDbContext);
+        var sent = new PayrollTransferLine
+        {
+            PlanRegistrationId = registration.Id, PayCode = "NORMAL", PayrollSystem = 3,
+            ExternalRecordId = "9000", Status = 0, EntryDate = registration.Date
+        };
+        await sent.Create(TimePlanningPnDbContext);
+        var failed = new PayrollTransferLine
+        {
+            PlanRegistrationId = registration.Id, PayCode = "OT_50", PayrollSystem = 3,
+            ExternalRecordId = null, Status = 1, EntryDate = registration.Date
+        };
+        await failed.Create(TimePlanningPnDbContext);
+
+        var request = RequestFor(assignedSite, isManager: false, managingTagIds: []);
+        request.IntectUserEmploymentId = 2002;
+        var result = await _settingsService.UpdateAssignedSite(request);
+
+        Assert.That(result.Success, Is.True);
+        Assert.That((await LoadStoredSiteAsync(assignedSite.Id)).IntectUserEmploymentId, Is.EqualTo(2002));
+        TimePlanningPnDbContext!.ChangeTracker.Clear();
+        var lines = await TimePlanningPnDbContext.PayrollTransferLines.AsNoTracking().ToDictionaryAsync(x => x.PayCode);
+        Assert.That(lines["NORMAL"].Status, Is.EqualTo(4), "a sent entry must be moved to the new employment");
+        Assert.That(lines["OT_50"].Status, Is.EqualTo(1), "a line not in INTECT has nothing to move");
+    }
+
+    [Test]
     public void UpdateAssignedSite_Endpoint_LeavesTheAccessRuleToTheService()
     {
         // No role gate on the action: the worker edit dialog calls it for
