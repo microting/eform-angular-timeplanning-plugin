@@ -6,17 +6,23 @@ on:
     paths-ignore:
     - '**.md'
 
+concurrency:
+  # Cancel superseded runs of the same PR; any other event gets its own run_id group and is never cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
       with:
         path: eform-angular-timeplanning-plugin
     - name: 'Preparing Frontend checkout'
       uses: actions/checkout@v4
+      timeout-minutes: 5
       with:
-        fetch-depth: 0
         repository: microting/eform-angular-frontend
         ref: ${{ github.base_ref }}
         path: eform-angular-frontend
@@ -47,12 +53,13 @@ jobs:
     continue-on-error: true
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
       with:
         path: eform-angular-timeplanning-plugin
     - name: 'Preparing Frontend checkout'
       uses: actions/checkout@v4
+      timeout-minutes: 5
       with:
-        fetch-depth: 0
         repository: microting/eform-angular-frontend
         ref: ${{ github.base_ref }}
         path: eform-angular-frontend
@@ -86,6 +93,7 @@ jobs:
         test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,b1m,c1m,d1m,e1m,f1m,h1m,i1m,j1m,l1m]
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
       with:
         path: eform-angular-timeplanning-plugin
     - uses: actions/download-artifact@v4
@@ -113,6 +121,7 @@ jobs:
         node-version: 22
     - name: 'Preparing Frontend checkout'
       uses: actions/checkout@v4
+      timeout-minutes: 5
       with:
         repository: microting/eform-angular-frontend
         ref: ${{ github.base_ref }}
@@ -307,6 +316,7 @@ jobs:
             filter: "FullyQualifiedName=TimePlanning.Pn.Test.PlannerAdminAndPreviewTests"
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
     - name: Create docker network
       run: docker network create --driver bridge --attachable data
     - name: Setup .NET Core
