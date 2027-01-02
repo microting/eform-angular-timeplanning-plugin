@@ -28,12 +28,22 @@ test.describe('Time Planning - Leave policies', () => {
     await page.locator('[id^="actionMenu"]')
       .scrollIntoViewIfNeeded();
     await expect(page.locator('[id^="actionMenu"]')).toBeVisible();
-    await page.locator('[id^="actionMenu"]').click({ force: true });
+    await page.locator('[id^="actionMenu"]').click({ timeout: 10000 });
 
     const planningsIndexResponse = page.waitForResponse(
       (resp) => resp.url().includes('/api/time-planning-pn/plannings/index') && resp.status() === 200
     );
-    await page.locator('#plugin-settings-link0').click({ force: true });
+    // No force: the mat-menu panel has pointer-events:none during its enter
+    // animation, so a forced click can land on the overlay pane, leaving the
+    // menu (and its backdrop) open. The actionability check waits it out.
+    const settingsLink = page.locator('.cdk-overlay-container #plugin-settings-link0');
+    await Promise.all([
+      page.waitForResponse(
+        (resp) => resp.url().includes('/api/time-planning-pn/settings') && resp.request().method() === 'GET',
+        { timeout: 30000 }
+      ),
+      settingsLink.click({ timeout: 10000 }),
+    ]);
 
     await page.locator('mat-nested-tree-node').filter({ hasText: 'Timeregistrering' }).click();
     await page.locator('mat-tree-node').filter({ hasText: 'Dashboard' }).click();
